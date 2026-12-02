@@ -124,7 +124,9 @@
   }
 
   function desenhar(){
-    if (!eu || rumo == null) return;
+    if (!eu) return;
+    if (semBussola) return desenharSemBussola();
+    if (rumo == null) return;
     if (!pista) { pista = destino(eu.lat, eu.lon, rumo, distEscolhida); }
     const m = distancia(eu, pista), alvo = azimute(eu, pista);
     const dif = ((alvo - rumo + 540) % 360) - 180;
@@ -151,29 +153,56 @@
     if (!perto) chegou = false;
   }
 
-  async function comecar(){
-    $('btn').disabled = true; $('btn').textContent = 'Abrindo…'; $('erro').style.display = 'none';
+
+  // modo sem bússola: só distância (quente / frio) e chegada pelo GPS
+  function desenharSemBussola(){
+    if (!pista) pista = destino(eu.lat, eu.lon, 0, distEscolhida);   // sem bússola, a pista vai para o norte
+    const m = distancia(eu, pista), raio = Math.max(5, Math.min(precisao, 15)), perto = m < raio;
+    $('metros').textContent = perto ? 'aqui' : '≈ ' + Math.round(m) + ' m';
+    $('seta').style.display = 'none';
+    const marc = $('marcador');
+    marc.style.display = perto ? 'block' : 'none'; marc.style.transform = 'scale(1.6)';
+    marc.classList.toggle('perto', perto);
+    let txt = 'Ande e veja se a distância diminui';
+    if (ultimaDist != null && Math.abs(ultimaDist - m) >= 1.5) { txt = m < ultimaDist ? 'Esquentando: continue nessa direção' : 'Esfriando: mude de direção'; ultimaDist = m; }
+    if (ultimaDist == null) ultimaDist = m;
+    $('rodape').textContent = perto ? 'Toque no círculo dourado' : txt;
+    $('status').textContent = perto ? 'Você está no ponto' : (precisao > 20 ? 'GPS fraco, aguarde…' : 'Modo sem bússola');
+    if (perto && !chegou) { chegou = true; try { navigator.vibrate && navigator.vibrate([50,60,50]); } catch(e) {} }
+    if (!perto) chegou = false;
+  }
+  let semBussola = false, ultimaDist = null;
+  function comecar(){
+    // no iPhone o pedido da bússola precisa ser a primeira coisa do toque
+    let pedido = Promise.resolve('granted');
     try {
-      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-        const r = await DeviceOrientationEvent.requestPermission(); if (r !== 'granted') throw new Error('bussola');
+      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') pedido = DeviceOrientationEvent.requestPermission();
+    } catch (e) { pedido = Promise.resolve('denied'); }
+    $('btn').disabled = true; $('btn').textContent = 'Abrindo…'; $('erro').style.display = 'none';
+    pedido.catch(() => 'denied').then(async r => {
+      if (r !== 'granted') semBussola = true;
+      try {
+        const fluxo = await navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: 'environment'}}, audio: false});
+        $('video').srcObject = fluxo; await $('video').play().catch(() => {});
+      } catch (e) {
+        $('btn').disabled = false; $('btn').textContent = 'Tentar de novo';
+        $('erro').textContent = 'Não foi possível abrir a câmera. Confira a permissão da câmera no navegador.';
+        $('erro').style.display = 'block'; return;
       }
-      const fluxo = await navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: 'environment'}}, audio: false});
-      $('video').srcObject = fluxo; await $('video').play().catch(() => {});
-    } catch (e) {
-      $('btn').disabled = false; $('btn').textContent = 'Tentar de novo';
-      $('erro').textContent = e.message === 'bussola' ? 'É preciso permitir o acesso ao movimento do celular (bússola).' : 'Não foi possível abrir a câmera. Confira a permissão da câmera no navegador.';
-      $('erro').style.display = 'block'; return;
-    }
-    if ('ondeviceorientationabsolute' in window) addEventListener('deviceorientationabsolute', aoGirar);
-    addEventListener('deviceorientation', aoGirar);
-    navigator.geolocation.watchPosition(p => {
-      eu = {lat: p.coords.latitude, lon: p.coords.longitude}; precisao = p.coords.accuracy || 99;
-      if (pistaFixa && !pista) pista = {lat: latQ, lon: lonQ};
-      desenhar();
-    }, () => { $('status').textContent = 'Permita a localização para continuar'; }, {enableHighAccuracy: true, maximumAge: 1000, timeout: 20000});
-    $('inicio').style.display = 'none';
-    $('barra').style.display = 'flex'; $('rodape').style.display = 'block';
-    document.body.style.background = 'transparent';
+      if (!semBussola) {
+        if ('ondeviceorientationabsolute' in window) addEventListener('deviceorientationabsolute', aoGirar);
+        addEventListener('deviceorientation', aoGirar);
+        setTimeout(() => { if (rumo == null) { semBussola = true; desenhar(); } }, 4000);
+      }
+      navigator.geolocation.watchPosition(p => {
+        eu = {lat: p.coords.latitude, lon: p.coords.longitude}; precisao = p.coords.accuracy || 99;
+        if (pistaFixa && !pista) pista = {lat: latQ, lon: lonQ};
+        desenhar();
+      }, () => { $('status').textContent = 'Permita a localização para continuar'; }, {enableHighAccuracy: true, maximumAge: 1000, timeout: 20000});
+      $('inicio').style.display = 'none';
+      $('barra').style.display = 'flex'; $('rodape').style.display = 'block';
+      document.body.style.background = 'transparent';
+    });
   }
 
   $('btn').addEventListener('click', comecar);
