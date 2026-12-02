@@ -35,7 +35,8 @@
   #marcador.perto .selo{box-shadow:0 0 0 6px rgba(201,162,39,.35),0 6px 28px rgba(201,162,39,.8)}
   @keyframes halo{from{transform:scale(.9);opacity:.8}to{transform:scale(1.35);opacity:0}}
   #seta{position:fixed;z-index:12;bottom:max(90px,calc(env(safe-area-inset-bottom) + 70px));left:50%;width:64px;height:64px;margin-left:-32px;display:none;transition:transform .12s linear}
-  #rodape{position:fixed;left:50%;bottom:max(22px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:15;display:none;background:rgba(255,255,255,.95);border:1.5px solid var(--ouro);border-radius:999px;padding:10px 18px;font-size:14px;font-weight:600;white-space:nowrap}
+  #rodape{position:fixed;left:50%;bottom:max(22px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:15;display:none;background:rgba(255,255,255,.96);border:1.5px solid var(--ouro);border-radius:16px;padding:12px 18px;font-size:15px;font-weight:600;width:min(90vw,380px);text-align:center;line-height:1.4}
+  #rodape b{display:block;color:var(--ouro);font-size:12px;letter-spacing:.08em;margin-bottom:3px}
   #aviso2{position:fixed;left:50%;top:50%;z-index:30;transform:translate(-50%,-50%);background:#fff;border:2px solid var(--ouro);border-radius:14px;padding:14px 18px;font-size:15px;font-weight:600;text-align:center;opacity:0;pointer-events:none;transition:opacity .25s;max-width:80vw}
   #aviso2.on{opacity:1}
   #palco{position:fixed;inset:0;z-index:18;display:none}
@@ -122,12 +123,18 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
   if (q.get('p')) pistas = q.get('p').split('|').map(s => s.split(',').map(Number)).filter(a => a.length === 2 && a.every(isFinite)).map(a => ({lat: a[0], lon: a[1], ok: false}));
   else if (isFinite(parseFloat(q.get('lat'))) && isFinite(parseFloat(q.get('lon')))) pistas = [{lat: parseFloat(q.get('lat')), lon: parseFloat(q.get('lon')), ok: false}];
   const fixas = pistas.length > 0;
+  const DICAS_PADRAO = [
+    'Saia de casa e siga pela Rua A até onde ela termina, no lado sem saída.',
+    'Volte pela rua e passe da sua casa. O tesouro está logo depois, ainda perto.',
+    'Siga em direção à rodovia, mas sem chegar nela: o tesouro está no caminho.'
+  ];
+  const DICAS = q.get('d') ? q.get('d').split('|') : DICAS_PADRAO;
   const SENHA = (q.get('s') || '739').replace(/\D/g, '');
   const digitoDa = i => SENHA[i] || String((i * 3 + 7) % 10);
   if (fixas) {
     $('escolha').style.display = 'none';
     $('txtInicio').textContent = pistas.length > 1
-      ? `Caça ao tesouro na Rua A: ${pistas.length} tesouros escondidos na rua. Quando você chegar perto, o celular avisa. Aí é procurar a chave dourada, que cresce conforme você se aproxima, e tocar nela.`
+      ? `Caça ao tesouro na Rua A: ${pistas.length} tesouros escondidos na rua. Cada tesouro tem uma dica. Quando você chegar perto, o celular avisa; aí é procurar a chave dourada, que cresce conforme você se aproxima, e tocar nela.`
       : 'A pista já foi marcada num ponto escolhido. Siga a chave dourada e toque nela quando chegar.';
   }
   function bolas(){ $('bolas').innerHTML = pistas.map(p => `<i class="${p.ok ? 'ok' : ''}"></i>`).join(''); }
@@ -183,16 +190,18 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
     const s = estado(); if (!s) return;
     const marc = $('marcador');
     const feitas = pistas.filter(p => p.ok).length;
-    $('metros').textContent = faixa(s.m);
+    const idx = pistas.indexOf(s.p);
+    $('metros').textContent = '';
+    const dica = DICAS[idx] || 'Procure pela rua.';
     if (s.m < RAIO_AVISO) {
       if (!avisouPerto) { avisouPerto = true; alerta(); avisar('A pista está perto! Procure a chave dourada.'); }
       const t = Math.max(0, Math.min(1, (RAIO_AVISO - s.m) / (RAIO_AVISO - 5)));
       marc.style.display = 'block'; marc.style.transform = `scale(${(0.45 + t * 1.05).toFixed(2)})`;
-      $('rodape').textContent = s.perto ? 'Achou! Toque na chave dourada' : 'Está perto: siga até a chave crescer';
+      $('rodape').innerHTML = s.perto ? '<b>ACHOU</b>Toque na chave dourada' : `<b>DICA ${idx + 1}</b>${dica}`;
     } else {
       if (s.m > RAIO_AVISO + 8) avisouPerto = false;
       marc.style.display = 'none';
-      $('rodape').textContent = 'Caminhe pela Rua A procurando';
+      $('rodape').innerHTML = `<b>DICA ${idx + 1}</b>${dica}`;
     }
     marc.classList.toggle('perto', s.perto);
     $('status').textContent = precisao > 25 ? 'GPS fraco, aguarde…' : `Tesouro ${feitas + 1} de ${pistas.length}`;
