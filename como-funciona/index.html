@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Exit Games · Como funciona (simulação v2)</title>
+<link href="https://fonts.googleapis.com/css2?family=Bitter:wght@600;700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: sala de escape à luz de vela, tensão crescente
+   IDEA: o celular é a janela para uma sala trancada em volta do jogador
+   PICTURE: cena 3D com luz real de vela, escuro total e facho de lanterna
+   COLOUR and TYPE: madeira e âmbar na sala; branco, roxo #4B2A7B e dourado #C9A227 nas telas da Exit; Bitter + Inter
+   LAYOUT: tela cheia, uma instrução por vez embaixo, números achados em cima */
+:root{--roxo:#4B2A7B;--ouro:#C9A227;--ink:#2E2440}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#000;font:16px/1.5 Inter,system-ui,sans-serif;color:#fff;user-select:none;-webkit-user-select:none;touch-action:none}
+#cam{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;display:none}
+body.real #cam{display:block}
+canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
+#lens{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .35s;background:radial-gradient(circle at 50% 44%,transparent 0 30vmin,rgba(20,20,20,.0) 30.5vmin,#2b2b2b 31vmin,#8d8d8d 32.4vmin,#2b2b2b 34vmin,rgba(0,0,0,.88) 34.5vmin)}
+#lens.on{opacity:1}
+#ring{position:fixed;left:50%;top:44%;width:64px;height:64px;margin:-32px 0 0 -32px;pointer-events:none;display:none}
+#top{position:fixed;top:0;left:0;right:0;padding:max(10px,env(safe-area-inset-top)) 14px 14px;display:flex;justify-content:space-between;align-items:center;background:linear-gradient(rgba(0,0,0,.6),transparent);font-size:13px;pointer-events:none}
+#top .code{font:700 20px Bitter;letter-spacing:7px;color:var(--ouro)}
+#bar{position:fixed;left:12px;right:12px;bottom:max(14px,env(safe-area-inset-bottom));padding:14px 16px;border-radius:14px;background:rgba(18,12,24,.78);backdrop-filter:blur(6px);color:#fff;border:1px solid rgba(201,162,39,.4);transition:opacity .4s}
+#bar p{margin:0;font-weight:600}
+#bar small{display:block;margin-top:6px;color:#e2cf8c;font-size:13px}
+#bar small::before{content:"No celular final: ";font-weight:700}
+#bar.hide{opacity:0}
+.btn{appearance:none;border:0;border-radius:12px;min-height:48px;padding:12px 20px;font:700 16px Inter;cursor:pointer;text-decoration:none;display:grid;place-items:center}
+.b1{background:var(--roxo);color:#fff}.b2{background:var(--ouro);color:#2b1d05}.b3{background:transparent;color:var(--roxo);border:2px solid var(--roxo)}
+.card{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:24px;background:#fff;color:var(--ink);z-index:5}
+.card.on{display:flex}
+.card .in{max-width:440px;text-align:center}
+.card h1{font:700 clamp(28px,7vw,40px)/1.1 Bitter;color:var(--roxo);margin:0 0 12px;text-wrap:balance}
+.card h1 em{font-style:normal;color:var(--ouro)}
+.card p{margin:0 0 14px}
+.tag{display:inline-block;font-size:13px;color:var(--roxo);border:1px solid var(--ouro);border-radius:20px;padding:4px 12px;margin-bottom:18px}
+.warn{background:#fbf7ec;border-left:4px solid var(--ouro);padding:10px 12px;text-align:left;border-radius:6px;margin:0 0 18px}
+.wheels{display:flex;gap:8px;justify-content:center;margin:18px 0}
+.wheels div{width:48px;height:70px;border-radius:8px;background:var(--roxo);color:#fff;display:grid;place-items:center;font:700 30px Bitter}
+.wheels .q{background:#efe8f6;color:var(--roxo);border:2px dashed var(--roxo)}
+.row{display:grid;gap:10px;margin-top:8px}
+#explain{position:fixed;inset:0;z-index:5;display:none;align-items:center;justify-content:center;background:#fff;color:var(--ink);text-align:center;padding:24px}
+#explain.on{display:flex}
+#explain .s{max-width:440px;animation:in .55s ease}
+#explain h2{font:700 clamp(30px,8vw,46px)/1.08 Bitter;color:var(--roxo);margin:0 0 10px;text-wrap:balance}
+#explain h2 em{font-style:normal;color:var(--ouro)}
+#explain p{margin:0;font-size:17px}
+#explain .skip{position:fixed;bottom:max(18px,env(safe-area-inset-bottom));left:0;right:0;font-size:13px;color:#6b5f7a}
+#explain .clock{font:700 clamp(48px,16vw,84px) Bitter;color:#c0262d;letter-spacing:2px}
+@keyframes in{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:none}}
+#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:4}
+#loading{position:fixed;inset:0;display:grid;place-items:center;background:#fff;color:var(--roxo);font:600 15px Inter;z-index:9}
+
+#maze{position:fixed;inset:0;z-index:3;display:none;background:radial-gradient(ellipse at 50% 45%,#1a120b,#000 75%)}
+#maze.on{display:block}
+#maze canvas{position:absolute;inset:0;width:100%;height:100%}
+#susto{position:fixed;inset:0;z-index:6;display:none;background:transparent url(susto.jpg) 48% 50%/cover no-repeat}
+#susto.on{display:block;transform-origin:42% 52%;animation:sz 1.5s linear forwards}
+@keyframes sz{0%{transform:scale(.12);filter:blur(6px) brightness(.4)}10%{transform:scale(1.35);filter:blur(1px) brightness(1.7) contrast(1.3)}16%{transform:scale(1.05) rotate(-2deg);filter:none}22%{transform:scale(1.2) rotate(2deg)}28%{transform:scale(1.1) translate(-2%,1%)}36%{transform:scale(1.16) translate(2%,-1%)}50%{transform:scale(1.12)}100%{transform:scale(1.15);filter:brightness(.85)}}
+#logoScr{position:fixed;inset:0;z-index:7;display:none;place-items:center;background:#fff}
+#logoScr.on{display:grid}
+#logoScr img{width:min(70vw,420px);opacity:0;transform:scale(.92);transition:opacity 1s,transform 1.4s}
+#logoScr.show img{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){#explain .s{animation:none}}
+</style>
+</head>
+<body>
+<div id="loading">Preparando a sala…</div>
+<video id="cam" playsinline muted autoplay></video>
+<canvas id="gl"></canvas>
+<div id="lens"><b id="lensTxt" style="position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);font:700 18vmin Georgia;color:#2a1a0c;text-shadow:0 0 18px #f3dcae,0 0 4px #f3dcae;opacity:0;transition:opacity .5s">3 8</b></div>
+<svg id="ring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="27" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="5"/><circle id="arc" cx="32" cy="32" r="27" fill="none" stroke="#C9A227" stroke-width="5" stroke-dasharray="170" stroke-dashoffset="170" transform="rotate(-90 32 32)"/></svg>
+<div id="top"><span>Exit Games · simulação</span><span class="code" id="code">_ _ _ _ _</span></div>
+<div id="bar"><p id="msg"></p><small id="real"></small></div>
+<div id="flash"></div>
+<div id="maze"><canvas id="mz"></canvas></div>
+<div id="susto"></div><div id="logoScr"><img src="logo.png" alt="Exit Games"></div>
+
+<div class="card on" id="intro"><div class="in">
+  <span class="tag">Simulação de teste · imagens provisórias</span>
+  <h1>Como é estar numa sala da <em>Exit</em>?</h1>
+  <p>O lugar onde você está agora vira uma sala de escape. Explore, encontre os números e tente abrir o cadeado.</p>
+  <div class="warn"><b>Ligue o som</b> para viver a experiência completa.<br><b>Prepare-se para interagir com o celular:</b> você vai girar, inclinar e até assoprar para encontrar as pistas.</div>
+  <button class="btn b1" id="start" style="margin:0 auto">Entrar na sala</button>
+  <p style="font-size:13px;margin-top:14px;color:#6b5f7a">Nesta simulação, arraste o dedo para olhar em volta e segure o dedo na tela para agir. No celular final, tudo é feito girando, inclinando e assoprando, com a câmera mostrando o seu ambiente.</p>
+</div></div>
+
+<div id="explain"><div class="s" id="es"></div><div class="skip">Toque para pular</div></div>
+
+<div class="card" id="lock"><div class="in">
+  <h1>Faltam <em>dois números</em></h1>
+  <div class="wheels"><div>3</div><div>8</div><div>5</div><div class="q">?</div><div class="q">?</div></div>
+  <p><b>Os outros dois números estão com quem joga com você.</b></p>
+  <p>No escape, ninguém vence sozinho.</p>
+  <button class="btn b1" id="next" style="margin:0 auto">Continuar</button>
+</div></div>
+
+<div class="card" id="end"><div class="in">
+  <span class="tag">Exit Games</span>
+  <h1>Equipe + garra + união = <em>vitória.</em></h1>
+  <p>Temos salas de terror, investigação e ação, e também jogos em locais abertos com o Exit Tour (em construção).</p>
+  <p style="font:700 22px Bitter;color:var(--roxo)">Aceita o desafio?</p>
+  <div class="row">
+    <a class="btn b1" href="https://wa.me/5571984573737?text=Aceito%20o%20desafio!%20Quero%20jogar%20no%20Salvador%20Norte%20Shopping." target="_blank" rel="noopener">Salvador Norte Shopping</a>
+    <a class="btn b2" href="https://wa.me/5571984573737?text=Aceito%20o%20desafio!%20Quero%20jogar%20no%20Shopping%20Barra." target="_blank" rel="noopener">Shopping Barra</a>
+    <button class="btn b3" id="again">Jogar de novo</button>
+  </div>
+  <p style="font-size:13px;margin-top:14px;color:#6b5f7a">WhatsApp (71) 98457-3737</p>
+</div></div>
+
+<script type="module">
+import * as THREE from './three.module.min.js';
+{
+const $=id=>document.getElementById(id);
+const D2R=Math.PI/180;
+// ---------- áudio ----------
+let actx=null,master=null,ambG=null,hbT=null,tickT=null;
+function ac(){return actx}
+function env(node,v,d){const g=actx.createGain();g.gain.setValueAtTime(v,actx.currentTime);g.gain.exponentialRampToValueAtTime(.0001,actx.currentTime+d);node.connect(g);g.connect(master);return g}
+function tone(f,d,type='sine',v=.15){if(!actx)return;const o=actx.createOscillator();o.type=type;o.frequency.value=f;env(o,v,d);o.start();o.stop(actx.currentTime+d)}
+function noise(d,f1,f2,v,type='bandpass'){if(!actx)return;const n=actx.sampleRate*d|0,b=actx.createBuffer(1,n,actx.sampleRate),c=b.getChannelData(0);for(let i=0;i<n;i++)c[i]=(Math.random()*2-1);const s=actx.createBufferSource(),fl=actx.createBiquadFilter();s.buffer=b;fl.type=type;fl.frequency.setValueAtTime(f1,actx.currentTime);fl.frequency.exponentialRampToValueAtTime(f2,actx.currentTime+d);s.connect(fl);env(fl,v,d);s.start()}
+function ambient(on){if(!actx)return;if(on&&!ambG){ambG=actx.createGain();ambG.gain.value=.06;const lp=actx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=280;lp.connect(ambG).connect(master);[49,49.7,73.4].forEach(f=>{const o=actx.createOscillator();o.type='sawtooth';o.frequency.value=f;o.connect(lp);o.start()});tickT=setInterval(()=>tone(2200,.025,'square',.025),1000)}
+ if(!on&&ambG){ambG.gain.setTargetAtTime(0,actx.currentTime,.05);clearInterval(tickT);setTimeout(()=>{try{ambG.disconnect()}catch(e){}ambG=null},400)}}
+function thump(){tone(60,.2,'sine',.6);setTimeout(()=>tone(52,.18,'sine',.4),180)}
+function heart(on,rate){clearInterval(hbT);if(on)hbT=setInterval(thump,rate)}
+function creak(){if(!actx)return;const o=actx.createOscillator(),fl=actx.createBiquadFilter();o.type='sawtooth';fl.type='bandpass';fl.frequency.value=900;fl.Q.value=8;o.frequency.setValueAtTime(140,actx.currentTime);for(let i=0;i<14;i++)o.frequency.setValueAtTime(120+Math.random()*80,actx.currentTime+i*.12);o.connect(fl);env(fl,.35,1.9);o.start();o.stop(actx.currentTime+1.9)}
+function scream(){if(!actx)return;const t=actx.currentTime;
+ // pancada grave
+ const b=actx.createOscillator();b.type='sine';b.frequency.setValueAtTime(95,t);b.frequency.exponentialRampToValueAtTime(28,t+.9);env(b,1.0,1.0);b.start();b.stop(t+1);
+ // grito: voz aguda com vibrato passando por formantes de vogal "a"
+ const dur=1.6,out=actx.createGain();out.gain.setValueAtTime(.0001,t);out.gain.exponentialRampToValueAtTime(1.1,t+.06);out.gain.setValueAtTime(1.1,t+dur-.5);out.gain.exponentialRampToValueAtTime(.0001,t+dur);out.connect(master);
+ const comp=actx.createDynamicsCompressor();comp.connect(out);
+ const ws=actx.createWaveShaper();const k=new Float32Array(1024);for(let i=0;i<1024;i++){const x=i/512-1;k[i]=Math.tanh(3*x)}ws.curve=k;
+ [[850,6,1],[1250,8,.7],[2650,10,.45],[3500,12,.25]].forEach(([f,q,g])=>{const bp=actx.createBiquadFilter();bp.type='bandpass';bp.frequency.value=f;bp.Q.value=q;const gg=actx.createGain();gg.gain.value=g;ws.connect(bp);bp.connect(gg).connect(comp)});
+ [1,1.007,.993].forEach(m=>{const o=actx.createOscillator(),l=actx.createOscillator(),lg=actx.createGain();o.type='sawtooth';o.frequency.setValueAtTime(780*m,t);o.frequency.linearRampToValueAtTime(980*m,t+.25);o.frequency.exponentialRampToValueAtTime(560*m,t+dur);l.frequency.value=6.5;lg.gain.value=38;l.connect(lg).connect(o.frequency);o.connect(ws);o.start(t);l.start(t);o.stop(t+dur);l.stop(t+dur)});
+ // ar/rouquidão
+ noise(dur,4200,1800,.35,'bandpass')}
+// ---------- cena 3D ----------
+const canvas=$('gl');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.1;
+const scene=new THREE.Scene();scene.fog=new THREE.FogExp2(0x0a0604,.09);
+const camera=new THREE.PerspectiveCamera(70,1,.05,40);camera.position.set(0,1.6,0);camera.rotation.order='YXZ';scene.add(camera);
+const loader=new THREE.TextureLoader();
+const tex=(f,rx,ry)=>{const t=loader.load(f);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t};
+const wood=tex('madeira.jpg',4,4), woodR=loader.load('madeira_rug.jpg');woodR.wrapS=woodR.wrapT=THREE.RepeatWrapping;woodR.repeat.set(4,4);
+const brick=tex('tijolo.jpg',3,1.5);
+const room=new THREE.Group();scene.add(room);
+const S=6,H=3.2;
+const mFloor=new THREE.MeshStandardMaterial({map:wood,roughnessMap:woodR,roughness:.85});
+const mWall=new THREE.MeshStandardMaterial({map:brick,roughness:.95,color:0xb7a696});
+const mCeil=new THREE.MeshStandardMaterial({color:0x2a1d14,roughness:1});
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(S,S),mFloor);floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;room.add(floor);
+const ceil=new THREE.Mesh(new THREE.PlaneGeometry(S,S),mCeil);ceil.rotation.x=Math.PI/2;ceil.position.y=H;room.add(ceil);
+for(let i=0;i<4;i++){const w=new THREE.Mesh(new THREE.PlaneGeometry(S,H),mWall);const a=i*Math.PI/2;w.position.set(Math.sin(a)*-S/2,H/2,Math.cos(a)*-S/2);w.rotation.y=a;w.receiveShadow=true;room.add(w)}
+// posição por ângulo (0° = frente, sentido horário)
+const at=(deg,dist,y)=>new THREE.Vector3(Math.sin(deg*D2R)*dist,y,-Math.cos(deg*D2R)*dist);
+const face=(obj,deg)=>{obj.rotation.y=-deg*D2R};
+const A={quadro:45,vela:140,cinco:200,porta:230,cadeado:318};
+// quadro com os números minúsculos
+function canvasTex(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t}
+const paint=canvasTex(512,384,(g,w,h)=>{const gr=g.createLinearGradient(0,0,0,h);gr.addColorStop(0,'#c99a63');gr.addColorStop(.55,'#8a5b33');gr.addColorStop(.56,'#3e2a18');gr.addColorStop(1,'#20150c');g.fillStyle=gr;g.fillRect(0,0,w,h);g.fillStyle='rgba(30,18,8,.85)';g.beginPath();g.moveTo(0,215);g.quadraticCurveTo(140,120,260,200);g.quadraticCurveTo(380,140,512,210);g.lineTo(512,384);g.lineTo(0,384);g.fill();g.fillStyle='#2a1a0c';g.font='bold 15px Georgia';g.fillText('3 8',466,370)});
+const qG=new THREE.Group();
+const frameM=new THREE.MeshStandardMaterial({color:0x7a5426,roughness:.5,metalness:.3});
+qG.add(new THREE.Mesh(new THREE.BoxGeometry(1.25,.98,.06),frameM));
+const pic=new THREE.Mesh(new THREE.PlaneGeometry(1.08,.81),new THREE.MeshStandardMaterial({map:paint,roughness:.8}));pic.position.z=.035;qG.add(pic);
+qG.position.copy(at(A.quadro,2.96,1.75));face(qG,A.quadro);room.add(qG);
+// mesa + vela com luz real
+const desk=new THREE.Group();
+const dM=new THREE.MeshStandardMaterial({map:tex('madeira.jpg',1,1),roughness:.6,color:0x8a6040});
+const top=new THREE.Mesh(new THREE.BoxGeometry(1.4,.06,.7),dM);top.position.y=.78;top.castShadow=top.receiveShadow=true;desk.add(top);
+for(const[x,z]of[[-.62,-.28],[.62,-.28],[-.62,.28],[.62,.28]]){const l=new THREE.Mesh(new THREE.BoxGeometry(.06,.78,.06),dM);l.position.set(x,.39,z);l.castShadow=true;desk.add(l)}
+const candle=new THREE.Mesh(new THREE.CylinderGeometry(.035,.04,.22,24),new THREE.MeshStandardMaterial({color:0xf2e6cc,roughness:.6,emissive:0x7a4a1a,emissiveIntensity:.55}));candle.position.set(.1,.92,0);desk.add(candle);
+const flameT=canvasTex(64,128,(g,w,h)=>{const r=g.createRadialGradient(32,92,2,32,80,40);r.addColorStop(0,'rgba(255,255,255,1)');r.addColorStop(.25,'rgba(255,214,110,1)');r.addColorStop(.6,'rgba(255,120,30,.7)');r.addColorStop(1,'rgba(255,80,0,0)');g.fillStyle=r;g.beginPath();g.ellipse(32,78,22,48,0,0,Math.PI*2);g.fill()});
+const flame=new THREE.Sprite(new THREE.SpriteMaterial({map:flameT,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true}));flame.scale.set(.06,.12,1);flame.position.set(.1,1.08,0);desk.add(flame);
+const cLight=new THREE.PointLight(0xff9a40,3.2,9,1.6);cLight.position.set(.1,1.12,0);cLight.castShadow=true;cLight.shadow.mapSize.set(1024,1024);cLight.shadow.bias=-.002;desk.add(cLight);
+desk.position.copy(at(A.vela,2.4,0));face(desk,A.vela);room.add(desk);
+// número 5 pintado na parede (só a lanterna mostra)
+const five=new THREE.Mesh(new THREE.PlaneGeometry(.55,.7),new THREE.MeshStandardMaterial({map:canvasTex(256,320,(g)=>{g.clearRect(0,0,256,320);g.fillStyle='rgba(225,215,190,.85)';g.font='bold 260px Georgia';g.translate(128,270);g.rotate(-.12);g.textAlign='center';g.fillText('5',0,0)}),transparent:true,roughness:1}));
+five.position.copy(at(A.cinco,2.98,1.5));face(five,A.cinco);five.visible=false;room.add(five);
+// porta que range e abre
+const doorPivot=new THREE.Group();const doorM=new THREE.MeshStandardMaterial({map:tex('madeira.jpg',1,2),color:0x5a3a20,roughness:.7});
+const door=new THREE.Mesh(new THREE.BoxGeometry(1.0,2.2,.06),doorM);door.position.set(.5,1.1,0);door.castShadow=true;doorPivot.add(door);
+const knob=new THREE.Mesh(new THREE.SphereGeometry(.035,16,16),new THREE.MeshStandardMaterial({color:0xC9A227,metalness:1,roughness:.3}));knob.position.set(.88,1.05,.05);doorPivot.add(knob);
+const dark=new THREE.Mesh(new THREE.PlaneGeometry(1.0,2.2),new THREE.MeshBasicMaterial({color:0x000000}));
+const dG=new THREE.Group();dG.add(dark);dark.position.set(.5,1.1,-.02);dG.add(doorPivot);
+const dPos=at(A.porta,2.97,0);dG.position.copy(dPos);face(dG,A.porta);dG.translateX(-.5);room.add(dG);
+// baú com cadeado de 5 rodas
+const chest=new THREE.Group();const cM=new THREE.MeshStandardMaterial({map:tex('madeira.jpg',1,1),color:0x6b4426,roughness:.6});
+const cb=new THREE.Mesh(new THREE.BoxGeometry(1,.55,.6),cM);cb.position.y=.28;cb.castShadow=cb.receiveShadow=true;chest.add(cb);
+const lockT=canvasTex(512,160,(g,w,h)=>{g.fillStyle='#8a6a22';g.fillRect(0,0,w,h);for(let i=0;i<5;i++){g.fillStyle='#2a1c0e';g.fillRect(28+i*94,24,76,112);g.fillStyle='#f0d99a';g.font='bold 70px Georgia';g.textAlign='center';g.fillText('?',66+i*94,108)}});
+const lp=new THREE.Mesh(new THREE.PlaneGeometry(.5,.16),new THREE.MeshStandardMaterial({map:lockT,metalness:.6,roughness:.4}));lp.position.set(0,.36,.302);chest.add(lp);
+chest.position.copy(at(A.cadeado,2.3,0));face(chest,A.cadeado);room.add(chest);
+// a figura do susto
+const fig=new THREE.Group();const fM=new THREE.MeshBasicMaterial({color:0x000000});
+const body=new THREE.Mesh(new THREE.CylinderGeometry(.18,.42,1.6,20,1,true),fM);body.position.y=.8;fig.add(body);
+const head=new THREE.Mesh(new THREE.SphereGeometry(.2,24,24),fM);head.scale.set(.9,1.15,.9);head.position.y=1.78;fig.add(head);
+for(const x of[-.07,.07]){const e=new THREE.Mesh(new THREE.SphereGeometry(.026,12,12),new THREE.MeshBasicMaterial({color:0xffe9b0}));e.position.set(x,1.82,.17);fig.add(e)}
+const arm=(s)=>{const a=new THREE.Mesh(new THREE.CylinderGeometry(.035,.05,1.1,10),fM);a.position.set(s*.32,1.15,.25);a.rotation.x=-1.2;a.rotation.z=s*.25;fig.add(a)};arm(-1);arm(1);
+fig.visible=false;scene.add(fig);
+// luzes
+const amb=new THREE.AmbientLight(0x4a3624,.9);scene.add(amb);const hemi=new THREE.HemisphereLight(0x8a6a4a,0x1a1008,.6);scene.add(hemi);
+const torch=new THREE.SpotLight(0xfff1d6,0,14,22*D2R,.45,1.4);torch.castShadow=true;torch.shadow.mapSize.set(1024,1024);camera.add(torch);torch.position.set(.05,-.05,0);const tt=new THREE.Object3D();tt.position.set(0,0,-1);camera.add(tt);torch.target=tt;
+// ---------- controles ----------
+let yaw=10,pitch=0,state='intro',found=0,hold=0,holding=false,base=null,gyro=false,lit=true;
+const msg=(m,r)=>{$('msg').textContent=m;$('real').textContent=r||'';$('real').style.display=r?'block':'none'};
+const diff=(a,b)=>Math.abs(((a-b)%360+540)%360-180);
+const near=k=>diff(yaw,A[k])<13;
+let px=null,py=null;
+canvas.addEventListener('pointerdown',e=>{px=e.clientX;py=e.clientY;holding=true;hold=0});
+addEventListener('pointermove',e=>{if(px===null||gyro)return;const dx=e.clientX-px,dy=e.clientY-py;if(Math.abs(dx)+Math.abs(dy)>4)holding=false;px=e.clientX;py=e.clientY;yaw=(yaw-dx*.2+360)%360;pitch=Math.max(-35,Math.min(35,pitch+dy*.15));logic()});
+addEventListener('pointerup',()=>{px=null;holding=false;hold=0;$('ring').style.display='none'});
+async function tryReal(){
+  try{if(window.DeviceOrientationEvent&&DeviceOrientationEvent.requestPermission)await DeviceOrientationEvent.requestPermission()}catch(e){}
+  addEventListener('deviceorientation',e=>{if(e.alpha==null)return;gyro=true;const a=e.webkitCompassHeading!=null?e.webkitCompassHeading:360-e.alpha;if(base===null)base=a;yaw=((a-base)+10+360)%360;pitch=Math.max(-35,Math.min(35,(e.beta||90)-90));logic()});
+  try{const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});$('cam').srcObject=st;document.body.classList.add('real');room.children.slice(0,6).forEach(m=>m.visible=false);scene.fog=null}catch(e){}
+}
+// ---------- roteiro ----------
+function setCode(){const d=['3','8','5'].slice(0,found===1?2:found>=2?3:0);$('code').textContent=[...d,'_','_','_','_','_'].slice(0,5).join(' ')}
+let scareArmed=false,doorOpen=0,doorTarget=0;
+function logic(){
+  if(state==='explore'){
+    if(near('quadro'))msg('O quadro tem um detalhe no canto. Segure para olhar com a lupa.','incline o celular para a frente, devagar');
+    else msg('Você está trancado. Olhe em volta: alguma coisa aqui esconde o código.','gire o corpo com o celular na mão');
+  }else if(state==='vela'){
+    if(near('vela'))msg('A vela é a única luz da sala. Segure para assoprar.','assopre no microfone');
+    else msg('Guarde o 3 e o 8. A vela ainda está acesa.','gire o corpo com o celular na mão');
+  }else if(state==='dark'){
+    if(found<2){if(near('cinco')){found=2;setCode();tone(880,.5,'triangle',.2);tone(1320,.6,'sine',.08);state='pre';msg('Um 5 pintado na parede. Embaixo dele, uma caixinha com uma bolinha de metal.','procure com a luz, celular perto do rosto');setTimeout(startMaze,2200)}
+      else msg('Escuro total. A lanterna está com você. Procure.','traga o celular perto do rosto e procure')}
+  }else if(state==='door'){
+    if(near('porta')&&doorTarget>0){heart(true,450);msg('A porta abriu sozinha. Não tem ninguém… Volte para o baú.','a luz treme e o coração acelera');scareArmed=true}
+    else if(scareArmed&&diff(yaw,A.cadeado)<40){state='scare';doScare()}
+  }
+}
+function doScare(){heart(false);ambient(false);$('bar').classList.add('hide');
+  // silêncio, a lanterna falha, a figura aparece bem na frente
+  let n=0;const fl=setInterval(()=>{torch.intensity=n%2?0:28;n++;if(n>7){clearInterval(fl);torch.intensity=0}},90);
+  setTimeout(()=>{$('susto').classList.add('on');scream();try{navigator.vibrate&&navigator.vibrate([400,60,400])}catch(e){}
+    $('flash').style.transition='none';$('flash').style.opacity=.85;requestAnimationFrame(()=>{$('flash').style.transition='opacity .5s';$('flash').style.opacity=0});shake=1;
+    setTimeout(()=>{$('susto').classList.remove('on');$('lock').classList.add('on');state='lock'},1500)},1100)}
+
+// ---------- caixinha da bolinha (concentração) ----------
+const mz=$('mz'),mg=mz.getContext('2d');
+const walls=[[0,0.24,0.74,0.05],[0.26,0.5,0.74,0.05],[0,0.76,0.74,0.05]];
+let ball=null,tilt={x:0,y:0},dn=null,mzOn=false,mT=0,gBase=null;
+function startMaze(){state='maze';$('maze').classList.add('on');mzOn=true;ball={x:.1,y:.12,vx:0,vy:0};ambient(false);heart(true,1100);
+ msg('Leve a bolinha até o buraco, com calma. Ela abre a caixinha.','incline o celular devagar, bem perto do rosto');$('bar').style.zIndex=4;sizeMz()}
+function sizeMz(){mz.width=innerWidth*Math.min(devicePixelRatio,2);mz.height=innerHeight*Math.min(devicePixelRatio,2)}
+addEventListener('resize',sizeMz);
+mz.addEventListener('pointerdown',e=>{dn={x:e.clientX,y:e.clientY}});
+mz.addEventListener('pointermove',e=>{if(!dn)return;tilt.x=Math.max(-1,Math.min(1,(e.clientX-dn.x)/70));tilt.y=Math.max(-1,Math.min(1,(e.clientY-dn.y)/70))});
+addEventListener('pointerup',()=>{dn=null;tilt.x=tilt.y=0});
+addEventListener('deviceorientation',e=>{if(!mzOn||e.gamma==null)return;if(!gBase)gBase={g:e.gamma,b:e.beta};tilt.x=Math.max(-1,Math.min(1,(e.gamma-gBase.g)/25));tilt.y=Math.max(-1,Math.min(1,(e.beta-gBase.b)/25))});
+const HOLE={x:.88,y:.9},R=.035;window.__t={b:()=>ball,s:(x,y)=>{tilt.x=x;tilt.y=y}};
+function mazeStep(dt){if(!mzOn)return;
+ const W=mz.width,Hh=mz.height,B=Math.min(W*.9,Hh*.62),ox=(W-B)/2,oy=(Hh-B)/2-Hh*.04;
+ ball.vx+=tilt.x*.9*dt;ball.vy+=tilt.y*.9*dt;ball.vx*=.985;ball.vy*=.985;
+ let nx=ball.x+ball.vx*dt*1.6,ny=ball.y+ball.vy*dt*1.6;
+ if(nx<R){nx=R;ball.vx*=-.3}if(nx>1-R){nx=1-R;ball.vx*=-.3}if(ny<R){ny=R;ball.vy*=-.3}if(ny>1-R){ny=1-R;ball.vy*=-.3}
+ for(const[wx,wy,ww,wh]of walls){const cx=Math.max(wx,Math.min(nx,wx+ww)),cy=Math.max(wy,Math.min(ny,wy+wh));const dx=nx-cx,dy=ny-cy,d=Math.hypot(dx,dy);if(d<R){if(d===0){ny=wy-R;ball.vy=0}else{nx=cx+dx/d*R;ny=cy+dy/d*R;if(Math.abs(dx)>Math.abs(dy))ball.vx*=-.3;else ball.vy*=-.3}if(Math.hypot(ball.vx,ball.vy)>.15)tone(300,.05,'triangle',.08)}}
+ ball.x=nx;ball.y=ny;
+ // desenho: tampa de madeira com sulcos de latão, bem de perto
+ mg.clearRect(0,0,W,Hh);
+ const gr=mg.createLinearGradient(ox,oy,ox+B,oy+B);gr.addColorStop(0,'#6b4426');gr.addColorStop(1,'#3d2412');mg.fillStyle=gr;mg.fillRect(ox-B*.06,oy-B*.06,B*1.12,B*1.12);
+ mg.fillStyle='#24160b';mg.fillRect(ox,oy,B,B);
+ mg.fillStyle='#b8902f';for(const[wx,wy,ww,wh]of walls){mg.fillRect(ox+wx*B,oy+wy*B,ww*B,wh*B)}
+ mg.strokeStyle='#b8902f';mg.lineWidth=B*.02;mg.strokeRect(ox,oy,B,B);
+ const hg=mg.createRadialGradient(ox+HOLE.x*B,oy+HOLE.y*B,1,ox+HOLE.x*B,oy+HOLE.y*B,R*B*1.4);hg.addColorStop(0,'#000');hg.addColorStop(1,'#140c06');mg.fillStyle=hg;mg.beginPath();mg.arc(ox+HOLE.x*B,oy+HOLE.y*B,R*B*1.3,0,7);mg.fill();
+ const bx=ox+ball.x*B,by=oy+ball.y*B,bg=mg.createRadialGradient(bx-R*B*.35,by-R*B*.35,1,bx,by,R*B);bg.addColorStop(0,'#fff');bg.addColorStop(.3,'#cfd3d6');bg.addColorStop(1,'#3b3f44');mg.fillStyle=bg;mg.beginPath();mg.arc(bx,by,R*B,0,7);mg.fill();
+ const vg=mg.createRadialGradient(W/2,Hh*.46,B*.35,W/2,Hh*.46,B*.95);vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,'rgba(0,0,0,.85)');mg.fillStyle=vg;mg.fillRect(0,0,W,Hh);
+ const dh=Math.hypot(ball.x-HOLE.x,ball.y-HOLE.y);
+ if(dh<.3)heart(true,dh<.18?520:800);
+ if(dh<.11){mzOn=false;bigScare()}
+}
+function bigScare(){heart(false);$('bar').classList.add('hide');
+ // silêncio total por um instante, depois tudo de uma vez
+ setTimeout(()=>{$('maze').classList.remove('on');$('susto').classList.add('on');scream();shake=1.2;try{navigator.vibrate&&navigator.vibrate([500,60,500])}catch(e){}
+  $('flash').style.transition='none';$('flash').style.opacity=.9;requestAnimationFrame(()=>{$('flash').style.transition='opacity .45s';$('flash').style.opacity=0});
+  setTimeout(()=>{$('susto').classList.remove('on');$('logoScr').classList.add('on');requestAnimationFrame(()=>$('logoScr').classList.add('show'));tone(196,1.6,'sine',.18);tone(294,1.6,'sine',.12);
+   setTimeout(()=>{$('logoScr').classList.remove('on','show');$('lock').classList.add('on');state='lock'},2800)},1500)},350)}
+let shake=0,t0=performance.now();
+function frame(t){
+  const real=(t-t0)/1000,dt=Math.min(.05,real);t0=t;
+  if(lit){const f=.85+Math.sin(t*.031)*.08+Math.random()*.12;cLight.intensity=3.2*f;flame.scale.set(.06*(.95+Math.random()*.1),.12*f,1)}
+  if(state==='door'&&torch.intensity>0)torch.intensity=Math.random()<.04?4:22;
+  mazeStep(dt);doorOpen+=(doorTarget-doorOpen)*dt*.8;doorPivot.rotation.y=-doorOpen;
+  const can=(state==='explore'&&near('quadro'))||(state==='vela'&&near('vela'));
+  if(holding&&can){hold+=Math.min(real,.25);$('ring').style.display='block';$('arc').style.strokeDashoffset=170*(1-Math.min(hold/1.5,1));
+    if(state==='explore'){$('lens').classList.add('on');camera.fov=70-58*Math.min(hold/1.5,1);camera.updateProjectionMatrix()}
+    if(state==='vela'){flame.material.opacity=1-hold/1.6;cLight.intensity*=1-hold/1.6}
+    if(hold>=1.5){holding=false;$('ring').style.display='none';
+      if(state==='explore'){$('lensTxt').style.opacity=1;found=1;setCode();tone(660,.3);setTimeout(()=>tone(990,.4),120);state='vela';msg('3 e 8, escritos bem pequenos. Guarde.','');setTimeout(()=>{$('lensTxt').style.opacity=0;$('lens').classList.remove('on');camera.fov=70;camera.updateProjectionMatrix();logic()},1800)}
+      else if(state==='vela'){lit=false;flame.visible=false;cLight.intensity=0;amb.intensity=.004;hemi.intensity=0;five.visible=true;noise(.7,1400,250,.4);tone(70,1.2,'sine',.25);state='dark';setTimeout(()=>{torch.intensity=22;tone(3000,.04,'square',.08);logic()},1300);msg('A vela apagou.','a tela escurece de verdade')}
+    }}else if(state==='explore'&&!holding&&camera.fov<70){camera.fov=Math.min(70,camera.fov+dt*120);camera.updateProjectionMatrix();if(camera.fov>=70)$('lens').classList.remove('on')}
+  let sx=0,sy=0;if(shake>0){shake-=dt*.9;sx=(Math.random()-.5)*shake*.06;sy=(Math.random()-.5)*shake*.06}
+  camera.rotation.set(pitch*D2R+sy,-yaw*D2R+sx,0);
+  renderer.render(scene,camera);requestAnimationFrame(frame)}
+function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();
+// ---------- explicação ----------
+const slides=['<h2>ESCAPE <em>GAMES</em></h2><p>Um jogo que nasceu no Japão, em 2007, e conquistou o mundo.</p>','<h2>Um grupo. <em>Uma sala trancada.</em></h2><p>Pistas, enigmas e cadeados escondidos em cada canto.</p>','<div class="clock">60:00</div><p>Vocês têm 60 minutos para sair.</p>','<h2>Inteligência + intuição + agilidade</h2><p>Cada um vê uma parte. Só juntos vocês chegam à saída.</p>','<h2>Agora é a <em>sua vez.</em></h2><p>Olhe em volta: este lugar acabou de virar uma sala trancada.</p>'];
+let si=0,sT=null,clk=null;
+function showSlide(){clearInterval(clk);if(si>=slides.length){$('explain').classList.remove('on');state='explore';ambient(true);logic();return}
+  $('es').innerHTML=slides[si];$('es').style.animation='none';void $('es').offsetWidth;$('es').style.animation='';noise(.4,300,2600,.22);tone(110,.6,'sine',.2);
+  if(si===2){let s=3600;clk=setInterval(()=>{s--;const el=document.querySelector('#explain .clock');if(!el)return;el.textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');tone(1600,.03,'square',.05)},180)}
+  sT=setTimeout(()=>{si++;showSlide()},2900)}
+$('explain').onclick=()=>{clearTimeout(sT);si++;showSlide()};
+$('start').onclick=()=>{try{actx=new (window.AudioContext||window.webkitAudioContext)();master=actx.createGain();master.gain.value=.9;master.connect(actx.destination);actx.resume()}catch(e){}tryReal();$('intro').classList.remove('on');$('explain').classList.add('on');si=0;showSlide()};
+$('next').onclick=()=>{$('lock').classList.remove('on');$('end').classList.add('on');state='end'};
+$('again').onclick=()=>location.reload();
+THREE.DefaultLoadingManager.onLoad=()=>{$('loading').style.display='none'};
+setTimeout(()=>{$('loading').style.display='none'},4000);
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
