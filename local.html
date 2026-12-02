@@ -22,17 +22,17 @@
   .dist button.sel{background:var(--roxo);color:#fff}
   button{font:600 16px Inter,sans-serif;background:var(--roxo);color:#fff;border:0;border-radius:999px;padding:15px 30px;min-height:48px;margin-top:18px;cursor:pointer}
   button:focus-visible{outline:3px solid var(--ouro);outline-offset:3px}
-  #barra{position:fixed;left:0;right:0;top:0;z-index:15;display:none;align-items:center;gap:10px;padding:10px 16px;padding-top:max(10px,env(safe-area-inset-top));background:rgba(255,255,255,.95);border-bottom:2px solid var(--ouro);font-size:15px;font-weight:600}
+  #barra{position:fixed;left:0;right:0;top:0;z-index:21;display:none;align-items:center;gap:10px;padding:10px 16px;padding-top:max(10px,env(safe-area-inset-top));background:rgba(255,255,255,.95);border-bottom:2px solid var(--ouro);font-size:15px;font-weight:600}
   #status{flex:1}
   #metros{font-variant-numeric:tabular-nums;white-space:nowrap}
   #bolas{display:flex;gap:5px}
   #bolas i{width:12px;height:12px;border-radius:50%;border:2px solid var(--ouro);display:block}
   #bolas i.ok{background:var(--ouro)}
   #marcador{position:fixed;z-index:10;left:50%;top:52%;width:132px;height:132px;margin:-66px 0 0 -66px;display:none;cursor:pointer;transition:transform .12s linear;-webkit-tap-highlight-color:transparent}
-  #marcador .halo{position:absolute;inset:-14px;border-radius:50%;border:3px solid var(--ouro);opacity:.7;animation:halo 1.4s ease-out infinite}
+  #marcador .halo{display:none}
   #marcador .selo{position:absolute;inset:0;border-radius:50%;background:#fff;border:5px solid var(--ouro);box-shadow:0 6px 22px rgba(75,42,123,.35);display:flex;align-items:center;justify-content:center}
   #marcador img{width:68%;height:auto}
-  #marcador.perto .selo{box-shadow:0 0 0 6px rgba(201,162,39,.35),0 6px 28px rgba(201,162,39,.8)}
+  #marcador{transition:none}
   @keyframes halo{from{transform:scale(.9);opacity:.8}to{transform:scale(1.35);opacity:0}}
   #seta{position:fixed;z-index:12;bottom:max(90px,calc(env(safe-area-inset-bottom) + 70px));left:50%;width:64px;height:64px;margin-left:-32px;display:none;transition:transform .12s linear}
   #rodape{position:fixed;left:50%;bottom:max(22px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:15;display:none;background:rgba(255,255,255,.96);border:1.5px solid var(--ouro);border-radius:16px;padding:12px 18px;font-size:15px;font-weight:600;width:min(90vw,380px);text-align:center;line-height:1.4}
@@ -109,7 +109,7 @@
 <div id="dicaArrasto">Arraste a lanterna para cima para retirá-la</div>
 <div id="senha" role="dialog">
   <h2>Digite a senha</h2>
-  <p>Use os números escondidos sob as lanternas.</p>
+  <p>Use os números escondidos atrás das velas.</p>
   <div id="casas"></div>
   <div id="teclado"></div>
   <div id="msgSenha"></div>
@@ -192,7 +192,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
     if (suave == null) suave = r; else { const d = ((r - suave + 540) % 360) - 180; suave = (suave + d * 0.25 + 360) % 360; }
     rumo = suave; desenhar();
   }
-  const raioChegada = () => Math.max(8, Math.min(precisao, 15));
+  const raioChegada = () => Math.max(6, Math.min(precisao, 12));
 
   function estado(){
     const p = atual(); if (!p || !eu) return null;
@@ -227,13 +227,10 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
     const idx = pistas.indexOf(s.p);
     $('metros').textContent = '';
     const dica = DICAS[idx] || 'Procure pela rua.';
-    if (s.m < RAIO_AVISO) {
-      if (!avisouPerto) { avisouPerto = true; alerta(); avisar('A pista está perto! Procure a chave dourada.'); }
-      const t = Math.max(0, Math.min(1, (RAIO_AVISO - s.m) / (RAIO_AVISO - 5)));
-      marc.style.display = 'block'; marc.style.transform = `scale(${(0.45 + t * 1.05).toFixed(2)})`;
-      $('rodape').innerHTML = s.perto ? '<b>ACHOU</b>Toque na chave dourada' : `<b>DICA ${idx + 1}</b>${dica}`;
+    if (s.perto) {
+      marc.style.display = 'block'; marc.style.transform = 'none';
+      $('rodape').innerHTML = '<b>ACHOU</b>Toque na chave dourada';
     } else {
-      if (s.m > RAIO_AVISO + 8) avisouPerto = false;
       marc.style.display = 'none';
       $('rodape').innerHTML = `<b>DICA ${idx + 1}</b>${dica}`;
     }
@@ -267,7 +264,79 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
     carregando = new Promise((ok, falha) => new GLTFLoader().load('modelos/lanterna.glb', g => { modelo = g.scene; ok(modelo); }, undefined, falha));
     return carregando;
   }
-  let renderer, cena3d, cam3d, luz, mats = [], relogio = new THREE.Clock(), raf = 0, t0 = 0, raiz;
+  let renderer, cena3d, cam3d, raf = 0, relogio = new THREE.Clock();
+  let lant, porta, vela, chama, brilho, luzVela, placa, placaMat, texPlaca, ctxPlaca;
+  let estadoLant = 'fechada', anguloPorta = 0, alvoPorta = 0, velaFora = 0, velaSaindo = 0, arrastandoVela = false, pIni = null, digitoAtual = '';
+  const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
+
+  function texturaChama(){
+    const c = document.createElement('canvas'); c.width = 64; c.height = 128; const g = c.getContext('2d');
+    const gr = g.createRadialGradient(32, 84, 2, 32, 74, 46);
+    gr.addColorStop(0, 'rgba(255,255,240,1)'); gr.addColorStop(.25, 'rgba(255,220,120,.95)'); gr.addColorStop(.6, 'rgba(255,140,40,.55)'); gr.addColorStop(1, 'rgba(255,90,0,0)');
+    g.fillStyle = gr; g.beginPath(); g.ellipse(32, 72, 22, 52, 0, 0, Math.PI * 2); g.fill();
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  }
+  function texturaBrilho(){
+    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+    const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gr.addColorStop(0, 'rgba(255,200,110,.7)'); gr.addColorStop(1, 'rgba(255,160,60,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  }
+  function desenharPlaca(d){
+    const g = ctxPlaca, w = 256;
+    const gr = g.createLinearGradient(0, 0, w, w); gr.addColorStop(0, '#d9b45a'); gr.addColorStop(.5, '#b8913c'); gr.addColorStop(1, '#8f6d27');
+    g.fillStyle = gr; g.fillRect(0, 0, w, w);
+    g.strokeStyle = 'rgba(60,40,10,.6)'; g.lineWidth = 8; g.strokeRect(12, 12, w - 24, w - 24);
+    g.fillStyle = '#3b2a0e'; g.font = '700 170px "Playfair Display", Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(d, w / 2, w / 2 + 10);
+    texPlaca.needsUpdate = true;
+  }
+
+  // lanterna com portinha e vela, presa no poste no lugar da lanterna original
+  function construirLanterna(){
+    const ferro = new THREE.MeshStandardMaterial({color: 0x4a443c, metalness: .55, roughness: .5});
+    const latao = new THREE.MeshStandardMaterial({color: 0xb8913c, metalness: 1, roughness: .32});
+    const vidro = new THREE.MeshPhysicalMaterial({color: 0xfff6e8, metalness: 0, roughness: .04, transparent: true, opacity: .16, side: THREE.DoubleSide, depthWrite: false});
+    const cera = new THREE.MeshStandardMaterial({color: 0xf1e3c4, roughness: .55, emissive: 0x6a3a10, emissiveIntensity: .35});
+    const L = new THREE.Group(), w = 1.7, yB = -2.2, yT = 0.8, hb = yT - yB, b = 0.12;
+    const caixa = (sx, sy, sz, m, x, y, z, pai = L) => { const me = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), m); me.position.set(x, y, z); pai.add(me); return me; };
+    caixa(w * 1.18, .26, w * 1.18, ferro, 0, yB - .13, 0);                       // base
+    caixa(w * 1.1, .12, w * 1.1, latao, 0, yB + .02, 0);                         // friso de latão
+    const pe = new THREE.Mesh(new THREE.ConeGeometry(.32, .45, 4), ferro); pe.rotation.set(Math.PI, Math.PI / 4, 0); pe.position.y = yB - .48; L.add(pe);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) caixa(b, hb, b, ferro, sx * w / 2, (yB + yT) / 2, sz * w / 2);   // colunas
+    for (const y of [yB + .06, yT - .06]) { caixa(w, b, b, ferro, 0, y, -w / 2); caixa(b, b, w, ferro, -w / 2, y, 0); caixa(b, b, w, ferro, w / 2, y, 0); }
+    caixa(w * 1.12, .14, w * 1.12, ferro, 0, yT + .07, 0);
+    const teto = new THREE.Mesh(new THREE.ConeGeometry(w * .82, 1.15, 4), ferro); teto.rotation.y = Math.PI / 4; teto.position.y = yT + .14 + .575; L.add(teto);
+    const topo = new THREE.Mesh(new THREE.CylinderGeometry(.12, .16, .25, 12), latao); topo.position.y = yT + 1.4; L.add(topo);
+    const argola = new THREE.Mesh(new THREE.TorusGeometry(.2, .05, 10, 24), latao); argola.position.y = yT + 1.72; L.add(argola);
+    // vidros: fundo e laterais
+    const pv = (rx, ry, x, z) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w - b, hb - b), vidro); m.rotation.set(rx, ry, 0); m.position.set(x, (yB + yT) / 2, z); L.add(m); };
+    pv(0, 0, 0, -w / 2); pv(0, Math.PI / 2, -w / 2, 0); pv(0, Math.PI / 2, w / 2, 0);
+    // portinha da frente (dobradiça à esquerda)
+    porta = new THREE.Group(); porta.position.set(-w / 2, (yB + yT) / 2, w / 2 + .02); L.add(porta);
+    const pf = .09, ph = hb - .1, pw = w - .04;
+    caixa(pf, ph, .06, ferro, pf / 2, 0, 0, porta); caixa(pf, ph, .06, ferro, pw - pf / 2, 0, 0, porta);
+    caixa(pw, pf, .06, ferro, pw / 2, ph / 2 - pf / 2, 0, porta); caixa(pw, pf, .06, ferro, pw / 2, -ph / 2 + pf / 2, 0, porta);
+    const vp = new THREE.Mesh(new THREE.PlaneGeometry(pw - pf * 2, ph - pf * 2), vidro); vp.position.set(pw / 2, 0, 0); porta.add(vp);
+    const puxador = new THREE.Mesh(new THREE.SphereGeometry(.1, 16, 12), latao); puxador.position.set(pw - .22, 0, .1); porta.add(puxador);
+    for (const y of [ph / 2 - .35, -ph / 2 + .35]) { const d = new THREE.Mesh(new THREE.CylinderGeometry(.06, .06, .3, 10), latao); d.position.set(0, y, 0); porta.add(d); }
+    // placa de latão com o número, atrás da vela
+    const cp = document.createElement('canvas'); cp.width = cp.height = 256; ctxPlaca = cp.getContext('2d');
+    texPlaca = new THREE.CanvasTexture(cp); texPlaca.colorSpace = THREE.SRGBColorSpace;
+    placaMat = new THREE.MeshStandardMaterial({map: texPlaca, metalness: .6, roughness: .4, emissive: 0x000000});
+    placa = new THREE.Mesh(new THREE.PlaneGeometry(.62, .62), placaMat); placa.position.set(0, yB + .95, -w / 2 + .1); L.add(placa);
+    // vela no pratinho
+    const prato = new THREE.Mesh(new THREE.CylinderGeometry(.42, .36, .08, 24), latao); prato.position.y = yB + .12; L.add(prato);
+    vela = new THREE.Group(); vela.position.set(0, yB + .16, .05); L.add(vela);
+    const corpo = new THREE.Mesh(new THREE.CylinderGeometry(.2, .22, 1.05, 24), cera); corpo.position.y = .525; vela.add(corpo);
+    const pavio = new THREE.Mesh(new THREE.CylinderGeometry(.015, .015, .1, 6), new THREE.MeshStandardMaterial({color: 0x111111})); pavio.position.y = 1.1; vela.add(pavio);
+    chama = new THREE.Sprite(new THREE.SpriteMaterial({map: texturaChama(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true})); chama.scale.set(.22, .44, 1); chama.position.y = 1.32; vela.add(chama);
+    brilho = new THREE.Sprite(new THREE.SpriteMaterial({map: texturaBrilho(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: .8})); brilho.scale.set(1.6, 1.6, 1); brilho.position.y = 1.25; vela.add(brilho);
+    luzVela = new THREE.PointLight(0xffb45a, 3, 6, 1.5); luzVela.position.y = 1.3; vela.add(luzVela);
+    vela.userData.pegar = [corpo, pavio];
+    return L;
+  }
+
   function prepararPalco(){
     if (renderer) return;
     renderer = new THREE.WebGLRenderer({alpha: true, antialias: true});
@@ -276,62 +345,77 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     $('palco').appendChild(renderer.domElement);
     cena3d = new THREE.Scene();
-    cam3d = new THREE.PerspectiveCamera(35, 1, 0.1, 100);
-    cena3d.add(new THREE.HemisphereLight(0xfff4e0, 0x403020, 1.4));
-    const sol = new THREE.DirectionalLight(0xffffff, 1.6); sol.position.set(3, 5, 4); cena3d.add(sol);
-    luz = new THREE.PointLight(0xffc35a, 0, 6, 1.6); cena3d.add(luz);
-    raiz = new THREE.Group(); cena3d.add(raiz);
-    raiz.add(modelo);
-    const caixa = new THREE.Box3().setFromObject(modelo), tam = caixa.getSize(new THREE.Vector3()), centro = caixa.getCenter(new THREE.Vector3());
-    const k = 1.55 / tam.y; modelo.scale.setScalar(k);
-    modelo.position.set(-centro.x * k, -caixa.min.y * k - 0.95, -centro.z * k);
-    // sombra no chão, para a lanterna parecer em pé na rua
-    const cv = document.createElement('canvas'); cv.width = cv.height = 256;
-    const g = cv.getContext('2d'), gr = g.createRadialGradient(128,128,10,128,128,128);
-    gr.addColorStop(0,'rgba(0,0,0,.55)'); gr.addColorStop(1,'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0,0,256,256);
-    const sombra = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), new THREE.MeshBasicMaterial({map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false}));
-    sombra.rotation.x = -Math.PI / 2; sombra.position.y = -0.94; raiz.add(sombra);
-    modelo.traverse(o => { if (o.isMesh && o.material) { o.material.emissiveIntensity = 0; mats.push(o.material); } });
-    let cabeca = null; modelo.traverse(o => { if (/LanternPole_Lantern/i.test(o.name)) cabeca = o; });
-    const pc = cabeca ? new THREE.Box3().setFromObject(cabeca).getCenter(new THREE.Vector3()) : new THREE.Vector3(0, 0.6, 0);
-    luz.position.copy(pc);
-    cam3d.position.set(0, 0.55, 4.2); cam3d.lookAt(0, -0.15, 0);
+    cam3d = new THREE.PerspectiveCamera(35, 1, 0.05, 100);
+    cena3d.add(new THREE.HemisphereLight(0xfff4e0, 0x3a3028, 1.5));
+    const sol = new THREE.DirectionalLight(0xffffff, 1.7); sol.position.set(3, 5, 4); cena3d.add(sol);
+    cena3d.add(modelo);
+    const k = 2.6 / 25.85; modelo.scale.setScalar(k); modelo.position.set(0, -1.6, 0);
+    let antiga = null; modelo.traverse(o => { if (/LanternPole_Lantern/i.test(o.name)) antiga = o; });
+    if (antiga) antiga.visible = false;
+    modelo.traverse(o => { if (o.isMesh && o.material) o.material.emissiveIntensity = 0; });
+    lant = construirLanterna();
+    if (antiga) { antiga.parent.add(lant); lant.position.copy(antiga.position); lant.rotation.y = Math.PI; }
+    else { modelo.add(lant); }
+    modelo.updateMatrixWorld(true);
+    const centro = new THREE.Box3().setFromObject(lant).getCenter(new THREE.Vector3());
+    cam3d.position.set(centro.x + .28, centro.y + .12, centro.z + 1.75);
+    cam3d.lookAt(centro.x, centro.y - .03, centro.z);
     const ajustar = () => { renderer.setSize(innerWidth, innerHeight, false); cam3d.aspect = innerWidth / innerHeight; cam3d.updateProjectionMatrix(); };
     addEventListener('resize', ajustar); ajustar();
+    const cv = renderer.domElement;
+    cv.addEventListener('pointerdown', tocarLanterna);
+    cv.addEventListener('pointermove', moverVela);
+    cv.addEventListener('pointerup', soltarVela); cv.addEventListener('pointercancel', soltarVela);
   }
-  let arrasto = 0, arrastando = false, inicioY = 0, removendo = 0, podeArrastar = false;
+  function raioEm(e){
+    const r = renderer.domElement.getBoundingClientRect();
+    ptr.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ptr, cam3d);
+  }
+  function tocarLanterna(e){
+    raioEm(e);
+    if (estadoLant === 'fechada') {
+      const hit = ray.intersectObject(lant, true)[0];
+      if (hit) { estadoLant = 'abrindo'; alvoPorta = -1.95; $('dicaArrasto').style.display = 'none'; try { navigator.vibrate && navigator.vibrate(30); } catch(x) {} }
+      return;
+    }
+    if (estadoLant === 'aberta') {
+      if (ray.intersectObjects(vela.userData.pegar, true)[0]) { arrastandoVela = true; pIni = {x: e.clientX, y: e.clientY, fora: velaFora}; renderer.domElement.setPointerCapture(e.pointerId); }
+    }
+  }
+  function moverVela(e){
+    if (!arrastandoVela) return;
+    const d = Math.hypot(e.clientX - pIni.x, e.clientY - pIni.y) / innerHeight;
+    velaFora = Math.min(1.2, pIni.fora + d * 3.2);
+    if (velaFora >= 1) retirarVela();
+  }
+  function soltarVela(){ if (!arrastandoVela) return; arrastandoVela = false; if (estadoLant === 'aberta' && velaFora < 1) velaFora = 0; }
+  function retirarVela(){
+    if (estadoLant !== 'aberta') return;
+    arrastandoVela = false; estadoLant = 'retirada'; velaSaindo = relogio.getElapsedTime();
+    $('dicaArrasto').style.display = 'none';
+    placaMat.emissive.set(0x5a4010);
+    try { navigator.vibrate && navigator.vibrate(60); } catch(x) {}
+    setTimeout(mostrarCartao, 1600);
+  }
+
   function quadro(){
-    const t = relogio.getElapsedTime() - t0;
-    const entrada = Math.min(1, t / 0.9), ease = 1 - Math.pow(1 - entrada, 3);
-    raiz.scale.setScalar(0.4 + 0.6 * ease);
-    let subida = arrasto;
-    if (removendo) { const r = Math.min(1, (relogio.getElapsedTime() - removendo) / 0.6); subida = arrasto + r * r * 4; }
-    raiz.position.y = -0.6 * (1 - ease) + subida;
-    raiz.rotation.y = -0.6 + t * 0.35;
-    raiz.rotation.z = arrastando ? Math.sin(t * 9) * 0.04 : 0;
-    const acende = Math.max(0, Math.min(1, (t - 1.0) / 1.4));
-    const tremor = acende >= 1 ? 0.9 + 0.1 * Math.sin(t * 13) * Math.sin(t * 7.3) : (acende > 0 && Math.random() < 0.25 ? 0.2 : 1);
-    const brilho = acende * tremor;
-    mats.forEach(m => m.emissiveIntensity = 3.2 * brilho);
-    luz.intensity = 9 * brilho;
+    const t = relogio.getElapsedTime();
+    // portinha
+    anguloPorta += (alvoPorta - anguloPorta) * 0.12; porta.rotation.y = anguloPorta;
+    if (estadoLant === 'abrindo' && Math.abs(alvoPorta - anguloPorta) < 0.05) {
+      estadoLant = 'aberta'; $('dicaArrasto').textContent = 'Retire a vela: segure e puxe para fora'; $('dicaArrasto').style.display = 'block';
+    }
+    // vela: sai pela porta (para frente e para baixo)
+    let f = velaFora;
+    if (estadoLant === 'retirada') { const r = Math.min(1, (t - velaSaindo) / 0.9); f = 1 + r * 3; vela.visible = r < 1; }
+    vela.position.z = .05 + f * 1.3; vela.position.y = -2.04 - Math.max(0, f - .6) * .5; vela.position.x = f * .15;
+    // chama tremulando
+    const tr = 0.88 + 0.12 * Math.sin(t * 17) * Math.sin(t * 6.1) + 0.05 * Math.sin(t * 41);
+    chama.scale.set(.22 * (0.95 + 0.1 * Math.sin(t * 23)), .44 * tr, 1);
+    luzVela.intensity = 3.2 * tr; brilho.material.opacity = .7 * tr;
     renderer.render(cena3d, cam3d);
     raf = requestAnimationFrame(quadro);
-  }
-  const palco = document.getElementById('palco');
-  palco.addEventListener('pointerdown', e => { if (!podeArrastar) return; arrastando = true; inicioY = e.clientY; palco.setPointerCapture(e.pointerId); });
-  palco.addEventListener('pointermove', e => {
-    if (!arrastando) return;
-    arrasto = Math.max(0, (inicioY - e.clientY) / innerHeight * 3.2);
-    if (arrasto > 0.75) retirar();
-  });
-  const soltar = () => { if (!arrastando) return; arrastando = false; if (!removendo) arrasto = 0; };
-  palco.addEventListener('pointerup', soltar); palco.addEventListener('pointercancel', soltar);
-  function retirar(){
-    if (removendo) return;
-    arrastando = false; podeArrastar = false; removendo = relogio.getElapsedTime();
-    $('dicaArrasto').style.display = 'none';
-    try { navigator.vibrate && navigator.vibrate(60); } catch(e) {}
-    setTimeout(mostrarCartao, 650);
   }
   async function revelar(){
     revelando = true;
@@ -340,18 +424,23 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
       if (!modelo) { $('carregando').style.display = 'block'; await carregarModelo(); }
     } catch (e) { $('carregando').style.display = 'none'; mostrarCartao(); return; }
     $('carregando').style.display = 'none';
-    prepararPalco(); $('palco').style.display = 'block';
-    arrasto = 0; removendo = 0; podeArrastar = false;
-    t0 = relogio.getElapsedTime(); cancelAnimationFrame(raf); quadro();
-    try { navigator.vibrate && navigator.vibrate([30,50,30,50,120]); } catch(e) {}
-    setTimeout(() => { podeArrastar = true; $('dicaArrasto').style.display = 'block'; }, 2600);
+    prepararPalco();
+    const p = atual(); const idx = pistas.indexOf(p); digitoAtual = digitoDa(idx < 0 ? 0 : idx);
+    try { await document.fonts.load('700 170px "Playfair Display"'); } catch(e) {}
+    desenharPlaca(digitoAtual); placaMat.emissive.set(0x000000);
+    estadoLant = 'fechada'; anguloPorta = 0; alvoPorta = 0; velaFora = 0; vela.visible = true;
+    $('palco').style.display = 'block';
+    cancelAnimationFrame(raf); quadro();
+    if (q.has('teste')) window.__tela = (nome) => { const o = nome === 'vela' ? vela.userData.pegar[0] : porta; const v = new THREE.Vector3(); o.getWorldPosition(v); v.project(cam3d); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; };
+    try { navigator.vibrate && navigator.vibrate([30,50,30]); } catch(e) {}
+    $('dicaArrasto').textContent = 'Toque na lanterna para abrir a portinha'; $('dicaArrasto').style.display = 'block';
   }
   function mostrarCartao(){
     const p = atual(); const idx = pistas.indexOf(p); if (p) p.ok = true; bolas();
     const feitas = pistas.filter(x => x.ok).length, total = pistas.length, fim = feitas === total;
     $('palco').style.display = 'none'; cancelAnimationFrame(raf);
     $('cartaoRotulo').textContent = total > 1 ? `TESOURO ${feitas} DE ${total}` : 'PISTA ENCONTRADA';
-    $('cartaoTitulo').textContent = 'Sob a lanterna havia um número';
+    $('cartaoTitulo').textContent = 'Atrás da vela havia um número';
     $('cartaoDigito').textContent = digitoDa(idx < 0 ? 0 : idx);
     $('cartaoTexto').textContent = fim ? 'Você tem todos os números. Agora use a senha.' : 'Guarde este número e siga para a próxima pista.';
     $('continuar').textContent = fim ? 'Usar a senha' : 'Próxima pista';
@@ -373,7 +462,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
         $('cartaoRotulo').textContent = 'SENHA CORRETA';
         $('cartaoTitulo').textContent = 'O segredo foi revelado';
         $('cartaoDigito').textContent = '';
-        $('cartaoTexto').textContent = 'Você retirou as lanternas, juntou os números e abriu o segredo.';
+        $('cartaoTexto').textContent = 'Você abriu as lanternas, retirou as velas, juntou os números e abriu o segredo.';
         $('continuar').textContent = 'Recomeçar'; $('continuar').dataset.fim = '1';
         $('cartao').classList.add('on');
         try { navigator.vibrate && navigator.vibrate([60,80,60,80,200]); } catch(e) {}
