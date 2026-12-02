@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Teste de realidade aumentada · Exit Games</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root{--roxo:#4B2A7B;--ouro:#C9A227;--papel:#FFFFFF}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--papel);font-family:Inter,system-ui,sans-serif;color:var(--roxo)}
+  #inicio{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:28px;text-align:center;background:var(--papel)}
+  #inicio .filete{width:64px;height:2px;background:var(--ouro);margin:18px auto}
+  #inicio h1{font-family:"Playfair Display",Georgia,serif;font-size:30px;line-height:1.1;margin:0}
+  #inicio p{font-size:16px;line-height:1.5;max-width:340px;margin:0 0 10px;color:#3a2a55}
+  #inicio small{display:block;font-size:13px;color:#6b5a86;max-width:320px;margin-top:14px}
+  button{font:600 16px Inter,sans-serif;background:var(--roxo);color:#fff;border:0;border-radius:999px;padding:15px 30px;min-height:48px;margin-top:18px;cursor:pointer}
+  button:focus-visible{outline:3px solid var(--ouro);outline-offset:3px}
+  #barra{position:fixed;left:0;right:0;top:0;z-index:15;display:none;align-items:center;gap:10px;padding:12px 16px;padding-top:max(12px,env(safe-area-inset-top));background:rgba(255,255,255,.94);border-bottom:2px solid var(--ouro);font-size:15px;font-weight:600}
+  #ponto{width:10px;height:10px;border-radius:50%;background:#b9a9cf;flex:none}
+  #ponto.ok{background:var(--ouro);box-shadow:0 0 0 4px rgba(201,162,39,.25)}
+  #erro{display:none;color:#8a1c1c;font-size:15px;max-width:340px;margin-top:14px}
+  a-scene{position:fixed!important;inset:0}
+</style>
+</head>
+<body>
+<div id="inicio">
+  <h1>Teste de realidade aumentada</h1>
+  <div class="filete"></div>
+  <p>Abra a imagem de teste na tela do computador (ou impressa) e aponte a câmera do celular para ela.</p>
+  <button id="btn" type="button">Abrir a câmera</button>
+  <div id="erro"></div>
+  <small>Teste técnico interno da Exit Games. O efeito é provisório e não faz parte do jogo.</small>
+</div>
+<div id="barra"><span id="ponto"></span><span id="status">Procurando a imagem…</span></div>
+<canvas id="tela" width="1024" height="420" style="display:none"></canvas>
+
+<script src="lib/aframe-v1.5.0.min.js"></script>
+<script src="lib/mindar-image-aframe.prod.js"></script>
+<script>
+{
+  const btn = document.getElementById('btn');
+  const erro = document.getElementById('erro');
+  const statusEl = document.getElementById('status');
+  const ponto = document.getElementById('ponto');
+
+  function desenharCartao(){
+    const c = document.getElementById('tela'), g = c.getContext('2d');
+    g.fillStyle = '#FFFFFF'; g.fillRect(0,0,c.width,c.height);
+    g.strokeStyle = '#C9A227'; g.lineWidth = 6; g.strokeRect(14,14,c.width-28,c.height-28);
+    g.lineWidth = 2; g.strokeRect(30,30,c.width-60,c.height-60);
+    g.fillStyle = '#4B2A7B'; g.textAlign = 'center';
+    g.font = '700 92px "Playfair Display", Georgia, serif';
+    g.fillText('Pista encontrada', c.width/2, 200);
+    g.fillStyle = '#C9A227'; g.fillRect(c.width/2-70, 236, 140, 4);
+    g.fillStyle = '#4B2A7B'; g.font = '400 40px Inter, sans-serif';
+    g.fillText('O lugar guarda o segredo.', c.width/2, 316);
+    return c.toDataURL('image/png');
+  }
+
+  function montarCena(cartao){
+    const a = 506/900; // proporção da imagem de teste
+    const f = 0.012;   // espessura do filete
+    const html = `
+    <a-scene mindar-image="imageTargetSrc: alvo.mind; autoStart: false; uiLoading: no; uiScanning: no; uiError: no; filterMinCF: 0.0001; filterBeta: 0.001"
+      color-space="sRGB" renderer="colorManagement: true; physicallyCorrectLights: true" vr-mode-ui="enabled: false" xr-mode-ui="enabled: false" device-orientation-permission-ui="enabled: false">
+      <a-assets><img id="cartao" src="${cartao}"></a-assets>
+      <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
+      <a-entity id="alvo" mindar-image-target="targetIndex: 0">
+        <a-entity id="moldura" scale="0.001 0.001 0.001"
+          animation__in="property: scale; to: 1 1 1; dur: 650; easing: easeOutCubic; startEvents: mostrar"
+          animation__out="property: scale; to: 0.001 0.001 0.001; dur: 1; startEvents: esconder">
+          <a-plane color="#C9A227" width="${1+2*f}" height="${f}" position="0 ${a/2+f/2} 0.002" material="shader: flat"></a-plane>
+          <a-plane color="#C9A227" width="${1+2*f}" height="${f}" position="0 ${-a/2-f/2} 0.002" material="shader: flat"></a-plane>
+          <a-plane color="#C9A227" width="${f}" height="${a}" position="${-0.5-f/2} 0 0.002" material="shader: flat"></a-plane>
+          <a-plane color="#C9A227" width="${f}" height="${a}" position="${0.5+f/2} 0 0.002" material="shader: flat"></a-plane>
+          <a-ring color="#C9A227" radius-inner="0.085" radius-outer="0.1" position="0 0 0.01" material="shader: flat; transparent: true; opacity: 0.9"
+            animation="property: scale; from: 0.6 0.6 1; to: 1.4 1.4 1; dur: 1400; loop: true; easing: easeInOutSine; dir: alternate"></a-ring>
+        </a-entity>
+        <a-plane id="placa" src="#cartao" width="0.8" height="${0.8*420/1024}" position="0 ${a/2+0.12} 0.03"
+          material="shader: flat; transparent: true; opacity: 0"
+          animation__sobe="property: position; from: 0 ${a/2} 0.03; to: 0 ${a/2+0.2} 0.03; dur: 800; easing: easeOutCubic; startEvents: mostrar"
+          animation__luz="property: material.opacity; from: 0; to: 1; dur: 800; easing: easeOutCubic; startEvents: mostrar"
+          animation__some="property: material.opacity; to: 0; dur: 1; startEvents: esconder"></a-plane>
+      </a-entity>
+    </a-scene>`;
+    document.body.insertAdjacentHTML('beforeend', html);
+    return document.querySelector('a-scene');
+  }
+
+  async function iniciar(){
+    btn.disabled = true; btn.textContent = 'Abrindo…'; erro.style.display = 'none';
+    try { await document.fonts.load('700 92px "Playfair Display"'); await document.fonts.load('400 40px Inter'); } catch(e) {}
+    const cena = montarCena(desenharCartao());
+    const comecar = () => {
+      const sis = cena.systems['mindar-image-system'];
+      cena.addEventListener('arReady', () => {
+        document.getElementById('inicio').style.display = 'none';
+        document.getElementById('barra').style.display = 'flex';
+        document.documentElement.style.background = 'transparent'; document.body.style.background = 'transparent';
+      });
+      cena.addEventListener('arError', () => {
+        btn.disabled = false; btn.textContent = 'Tentar de novo';
+        erro.textContent = 'Não foi possível abrir a câmera. Confira se o navegador tem permissão para usar a câmera e se a página foi aberta pelo link https.';
+        erro.style.display = 'block';
+      });
+      const alvo = document.getElementById('alvo');
+      alvo.addEventListener('targetFound', () => {
+        statusEl.textContent = 'Imagem encontrada'; ponto.classList.add('ok');
+        document.getElementById('moldura').emit('mostrar');
+        document.getElementById('placa').emit('mostrar');
+        try { navigator.vibrate && navigator.vibrate(60); } catch(e) {}
+      });
+      alvo.addEventListener('targetLost', () => {
+        statusEl.textContent = 'Procurando a imagem…'; ponto.classList.remove('ok');
+        document.getElementById('moldura').emit('esconder');
+        document.getElementById('placa').emit('esconder');
+      });
+      sis.start();
+    };
+    if (cena.hasLoaded) comecar(); else cena.addEventListener('loaded', comecar);
+  }
+
+  btn.addEventListener('click', iniciar);
+}
+</script>
+</body>
+</html>
