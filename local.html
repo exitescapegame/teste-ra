@@ -77,7 +77,7 @@
     <p style="margin-top:6px"><b>A que distância?</b></p>
     <div class="dist"><button type="button" data-m="15">15 m</button><button type="button" data-m="25" class="sel">25 m</button><button type="button" data-m="40">40 m</button></div>
   </div>
-  <div class="aviso">Faça o teste ao ar livre, de dia, num lugar seguro. Na rua, olhe o movimento dos carros, pare para olhar a tela e não corra.</div>
+  <div class="aviso">Faça o teste ao ar livre, de dia, num lugar seguro. Fique só na rua (não entre nos terrenos), olhe o movimento dos carros, pare para olhar a tela e não corra. Não vá até a rodovia.</div>
   <button id="btn" type="button">Começar</button>
   <div id="erro"></div>
   <small>Teste técnico interno da Exit Games. Pistas e efeitos são provisórios e não fazem parte do jogo.</small>
@@ -86,7 +86,7 @@
 <div id="barra"><span id="status">Procurando o GPS…</span><span id="bolas"></span><span id="metros"></span></div>
 <div id="marcador" role="button" aria-label="Pista"><div class="halo"></div><div class="selo"><img src="chaves.png" alt=""></div></div>
 <svg id="seta" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#fff" stroke="#C9A227" stroke-width="3"/><path d="M32 12 L46 40 L32 33 L18 40 Z" fill="#4B2A7B"/></svg>
-<div id="rodape">Gire devagar até ver a chave dourada</div>
+<div id="rodape">Caminhe pela Rua A procurando</div>
 <div id="aviso2"></div>
 <div id="palco"></div>
 <div id="carregando">Preparando a pista…</div>
@@ -127,7 +127,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
   if (fixas) {
     $('escolha').style.display = 'none';
     $('txtInicio').textContent = pistas.length > 1
-      ? `Há ${pistas.length} pistas marcadas na rua. Siga a chave dourada até cada uma e toque nela quando chegar.`
+      ? `Caça ao tesouro na Rua A: ${pistas.length} tesouros escondidos na rua. Quando você chegar perto, o celular avisa. Aí é procurar a chave dourada, que cresce conforme você se aproxima, e tocar nela.`
       : 'A pista já foi marcada num ponto escolhido. Siga a chave dourada e toque nela quando chegar.';
   }
   function bolas(){ $('bolas').innerHTML = pistas.map(p => `<i class="${p.ok ? 'ok' : ''}"></i>`).join(''); }
@@ -167,49 +167,51 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
     if (suave == null) suave = r; else { const d = ((r - suave + 540) % 360) - 180; suave = (suave + d * 0.25 + 360) % 360; }
     rumo = suave; desenhar();
   }
-  const raioChegada = () => Math.max(8, Math.min(precisao, 20));
+  const raioChegada = () => Math.max(8, Math.min(precisao, 15));
 
   function estado(){
     const p = atual(); if (!p || !eu) return null;
     const m = distancia(eu, p); return {p, m, perto: m < raioChegada()};
   }
 
+  const RAIO_AVISO = 30;
+  let avisouPerto = false, ultimaFaixa = '';
+  function faixa(m){ return m < 15 ? 'Pelando!' : m < RAIO_AVISO ? 'Quente' : m < 60 ? 'Morno' : 'Frio'; }
   function desenhar(){
     if (!eu || revelando) return;
-    if (!fixas && pistas.length === 0) {
-      if (semBussola) pistas = [destino(eu.lat, eu.lon, 0, distEscolhida)];
-      else if (rumo != null) pistas = [destino(eu.lat, eu.lon, rumo, distEscolhida)];
-      else return;
-      bolas();
-    }
+    if (!fixas && pistas.length === 0) { pistas = [destino(eu.lat, eu.lon, 0, distEscolhida)]; bolas(); }
     const s = estado(); if (!s) return;
-    const marc = $('marcador'), seta = $('seta');
-    $('metros').textContent = s.perto ? 'aqui' : '≈ ' + Math.round(s.m) + ' m';
-    marc.classList.toggle('perto', s.perto);
-    if (semBussola || rumo == null) {
-      seta.style.display = 'none';
-      marc.style.display = 'block'; marc.style.transform = `scale(${s.perto ? 1.3 : 0.8})`;
-      let txt = 'Ande e veja se a distância diminui';
-      if (ultimaDist == null) ultimaDist = s.m;
-      else if (Math.abs(ultimaDist - s.m) >= 1.5) { txt = s.m < ultimaDist ? 'Esquentando: continue nessa direção' : 'Esfriando: mude de direção'; ultimaDist = s.m; }
-      $('rodape').textContent = s.perto ? 'Toque na chave dourada' : txt;
-    } else {
-      const dif = ((azimute(eu, s.p) - rumo + 540) % 360) - 180;
-      if (Math.abs(dif) < FOV / 2 + 8 || s.perto) {
-        const x = s.perto ? 0 : (dif / (FOV / 2)) * (innerWidth / 2);
-        const esc = s.perto ? 1.3 : Math.max(0.55, Math.min(1.3, 30 / Math.max(s.m, 6)));
-        marc.style.display = 'block'; marc.style.transform = `translateX(${x}px) scale(${esc})`;
-        seta.style.display = 'none';
-        $('rodape').textContent = s.perto ? 'Toque na chave dourada' : 'Caminhe até a chave dourada';
-      } else {
-        marc.style.display = 'none'; seta.style.display = 'block'; seta.style.transform = `rotate(${dif}deg)`;
-        $('rodape').textContent = 'Gire devagar até ver a chave dourada';
-      }
-    }
+    const marc = $('marcador');
     const feitas = pistas.filter(p => p.ok).length;
-    $('status').textContent = s.perto ? 'Você chegou' : (precisao > 25 ? 'GPS fraco, aguarde…' : `Pista ${feitas + 1} de ${pistas.length}`);
-    if (s.perto && !chegou) { chegou = true; try { navigator.vibrate && navigator.vibrate([50,60,50]); } catch(e) {} }
+    $('metros').textContent = faixa(s.m);
+    if (s.m < RAIO_AVISO) {
+      if (!avisouPerto) { avisouPerto = true; alerta(); avisar('A pista está perto! Procure a chave dourada.'); }
+      const t = Math.max(0, Math.min(1, (RAIO_AVISO - s.m) / (RAIO_AVISO - 5)));
+      marc.style.display = 'block'; marc.style.transform = `scale(${(0.45 + t * 1.05).toFixed(2)})`;
+      $('rodape').textContent = s.perto ? 'Achou! Toque na chave dourada' : 'Está perto: siga até a chave crescer';
+    } else {
+      if (s.m > RAIO_AVISO + 8) avisouPerto = false;
+      marc.style.display = 'none';
+      $('rodape').textContent = 'Caminhe pela Rua A procurando';
+    }
+    marc.classList.toggle('perto', s.perto);
+    $('status').textContent = precisao > 25 ? 'GPS fraco, aguarde…' : `Tesouro ${feitas + 1} de ${pistas.length}`;
+    if (s.perto && !chegou) { chegou = true; alerta(); }
     if (!s.perto) chegou = false;
+  }
+  // aviso no celular: vibração (Android) e som curto de sino
+  let audio = null;
+  function alerta(){
+    try { navigator.vibrate && navigator.vibrate([80,60,80]); } catch(e) {}
+    try {
+      if (!audio) return; const t = audio.currentTime;
+      [880, 1318.5].forEach((f, k) => {
+        const o = audio.createOscillator(), g = audio.createGain();
+        o.type = 'sine'; o.frequency.value = f; o.connect(g); g.connect(audio.destination);
+        g.gain.setValueAtTime(0.0001, t + k * 0.12); g.gain.exponentialRampToValueAtTime(0.25, t + k * 0.12 + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + k * 0.12 + 0.9); o.start(t + k * 0.12); o.stop(t + k * 0.12 + 1);
+      });
+    } catch(e) {}
   }
 
   let avisoT;
@@ -305,7 +307,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
     const p = atual(); const idx = pistas.indexOf(p); if (p) p.ok = true; bolas();
     const feitas = pistas.filter(x => x.ok).length, total = pistas.length, fim = feitas === total;
     $('palco').style.display = 'none'; cancelAnimationFrame(raf);
-    $('cartaoRotulo').textContent = total > 1 ? `PISTA ${feitas} DE ${total}` : 'PISTA ENCONTRADA';
+    $('cartaoRotulo').textContent = total > 1 ? `TESOURO ${feitas} DE ${total}` : 'PISTA ENCONTRADA';
     $('cartaoTitulo').textContent = 'Sob a lanterna havia um número';
     $('cartaoDigito').textContent = digitoDa(idx < 0 ? 0 : idx);
     $('cartaoTexto').textContent = fim ? 'Você tem todos os números. Agora use a senha.' : 'Guarde este número e siga para a próxima pista.';
@@ -346,45 +348,34 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
       delete $('continuar').dataset.fim;
       pistas.forEach(p => p.ok = false); if (!fixas) pistas = []; bolas();
     } else if (!atual()) { abrirSenha(); return; }
-    revelando = false; chegou = false; ultimaDist = null; $('rodape').style.display = 'block'; desenhar();
+    revelando = false; chegou = false; ultimaDist = null; avisouPerto = false; $('rodape').style.display = 'block'; desenhar();
   });
 
   $('marcador').addEventListener('click', () => {
     const s = estado(); if (!s || revelando) return;
     if (s.perto) revelar();
-    else avisar(`Ainda faltam cerca de ${Math.round(s.m)} m. Chegue mais perto.`);
+    else avisar('Ainda não é aqui. Continue procurando.');
   });
 
-  function comecar(){
-    let pedido = Promise.resolve('granted');
-    try {
-      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') pedido = DeviceOrientationEvent.requestPermission();
-    } catch (e) { pedido = Promise.resolve('denied'); }
+  async function comecar(){
     $('btn').disabled = true; $('btn').textContent = 'Abrindo…'; $('erro').style.display = 'none';
-    pedido.catch(() => 'denied').then(async r => {
-      if (r !== 'granted') semBussola = true;
-      try {
-        const fluxo = await navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: 'environment'}}, audio: false});
-        $('video').srcObject = fluxo; await $('video').play().catch(() => {});
-      } catch (e) {
-        $('btn').disabled = false; $('btn').textContent = 'Tentar de novo';
-        $('erro').textContent = 'Não foi possível abrir a câmera. Confira a permissão da câmera no navegador.';
-        $('erro').style.display = 'block'; return;
-      }
-      if (!semBussola) {
-        if ('ondeviceorientationabsolute' in window) addEventListener('deviceorientationabsolute', aoGirar);
-        addEventListener('deviceorientation', aoGirar);
-        setTimeout(() => { if (rumo == null) { semBussola = true; desenhar(); } }, 4000);
-      }
-      navigator.geolocation.watchPosition(p => {
-        eu = {lat: p.coords.latitude, lon: p.coords.longitude}; precisao = p.coords.accuracy || 99; desenhar();
-      }, () => { $('status').textContent = 'Permita a localização para continuar'; }, {enableHighAccuracy: true, maximumAge: 1000, timeout: 20000});
-      $('inicio').style.display = 'none';
-      $('barra').style.display = 'flex'; $('rodape').style.display = 'block';
-      document.body.style.background = 'transparent';
-      bolas();
-      carregarModelo().catch(() => {});   // já baixa a lanterna enquanto a pessoa caminha
-    });
+    try { audio = new (window.AudioContext || window.webkitAudioContext)(); await audio.resume(); } catch(e) { audio = null; }
+    try {
+      const fluxo = await navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: 'environment'}}, audio: false});
+      $('video').srcObject = fluxo; await $('video').play().catch(() => {});
+    } catch (e) {
+      $('btn').disabled = false; $('btn').textContent = 'Tentar de novo';
+      $('erro').textContent = 'Não foi possível abrir a câmera. Confira a permissão da câmera no navegador.';
+      $('erro').style.display = 'block'; return;
+    }
+    navigator.geolocation.watchPosition(p => {
+      eu = {lat: p.coords.latitude, lon: p.coords.longitude}; precisao = p.coords.accuracy || 99; desenhar();
+    }, () => { $('status').textContent = 'Permita a localização para continuar'; }, {enableHighAccuracy: true, maximumAge: 1000, timeout: 20000});
+    $('inicio').style.display = 'none';
+    $('barra').style.display = 'flex'; $('rodape').style.display = 'block';
+    document.body.style.background = 'transparent';
+    bolas();
+    carregarModelo().catch(() => {});
   }
   $('btn').addEventListener('click', comecar);
 }
