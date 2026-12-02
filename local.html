@@ -63,6 +63,16 @@
   #teclado button{margin:0;padding:0;height:60px;min-height:0;border-radius:14px;background:#fff;color:var(--roxo);border:1.5px solid #d8cde8;font-size:24px}
   #teclado button.acao{font-size:15px}
   #msgSenha{min-height:22px;margin-top:12px;font-weight:600;color:#8a1c1c}
+  #guia{position:fixed;left:50%;top:46%;z-index:16;width:min(78vw,330px);transform:translate(-50%,-50%) scale(.3);opacity:0;display:none;transition:transform .7s cubic-bezier(.2,1.3,.4,1),opacity .4s}
+  #guia.on{transform:translate(-50%,-50%) scale(1);opacity:1}
+  #guia .moldura{border:4px solid var(--ouro);border-radius:22px;overflow:hidden;background:#fff;box-shadow:0 0 0 6px rgba(255,255,255,.65),0 18px 40px rgba(75,42,123,.45);animation:flutua 3s ease-in-out infinite}
+  #guia video{display:block;width:100%;height:auto;position:static}
+  #guia .chao{width:70%;height:22px;margin:16px auto 0;border-radius:50%;background:radial-gradient(rgba(0,0,0,.45),rgba(0,0,0,0) 70%);animation:sombra 3s ease-in-out infinite}
+  #guia .botoes{display:flex;gap:10px;justify-content:center;margin-top:6px}
+  #guia .botoes button{margin:0;padding:12px 18px;min-height:46px;font-size:15px}
+  #guia .botoes .sec{background:#fff;color:var(--roxo);border:1.5px solid var(--roxo)}
+  @keyframes flutua{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+  @keyframes sombra{0%,100%{transform:scale(1);opacity:.9}50%{transform:scale(.85);opacity:.6}}
   #erro{display:none;color:#8a1c1c;font-size:15px;max-width:340px;margin-top:14px}
 </style>
 <script type="importmap">{"imports":{"three":"./lib/three/build/three.module.min.js","three/addons/":"./lib/three/addons/"}}</script>
@@ -89,6 +99,11 @@
 <svg id="seta" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#fff" stroke="#C9A227" stroke-width="3"/><path d="M32 12 L46 40 L32 33 L18 40 Z" fill="#4B2A7B"/></svg>
 <div id="rodape">Caminhe pela Rua A procurando</div>
 <div id="aviso2"></div>
+<div id="guia" aria-live="polite">
+  <div class="moldura"><video id="guiaVideo" src="modelos/guia.mp4" poster="modelos/guia-capa.jpg" playsinline preload="auto"></video></div>
+  <div class="chao"></div>
+  <div class="botoes"><button type="button" class="sec" id="guiaDeNovo">Ouvir de novo</button><button type="button" id="guiaOk">Começar a caça</button></div>
+</div>
 <div id="palco"></div>
 <div id="carregando">Preparando a pista…</div>
 <div id="dicaArrasto">Arraste a lanterna para cima para retirá-la</div>
@@ -123,6 +138,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
   if (q.get('p')) pistas = q.get('p').split('|').map(s => s.split(',').map(Number)).filter(a => a.length === 2 && a.every(isFinite)).map(a => ({lat: a[0], lon: a[1], ok: false}));
   else if (isFinite(parseFloat(q.get('lat'))) && isFinite(parseFloat(q.get('lon')))) pistas = [{lat: parseFloat(q.get('lat')), lon: parseFloat(q.get('lon')), ok: false}];
   const fixas = pistas.length > 0;
+  const gq = (q.get('g') || '').split(',').map(Number);
+  const GUIA = gq.length === 2 && gq.every(isFinite) ? {lat: gq[0], lon: gq[1]} : null;
+  let fase = GUIA ? 'guia' : 'caca', guiaVisto = false;
   const DICAS_PADRAO = [
     'Saia de casa e siga pela Rua A até onde ela termina, no lado sem saída.',
     'Volte pela rua e passe da sua casa. O tesouro está logo depois, ainda perto.',
@@ -184,8 +202,24 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
   const RAIO_AVISO = 30;
   let avisouPerto = false, ultimaFaixa = '';
   function faixa(m){ return m < 15 ? 'Pelando!' : m < RAIO_AVISO ? 'Quente' : m < 60 ? 'Morno' : 'Frio'; }
+  function desenharGuia(){
+    const m = distancia(eu, GUIA), perto = m < Math.max(10, Math.min(precisao, 20));
+    $('marcador').style.display = 'none';
+    $('status').textContent = precisao > 25 ? 'GPS fraco, aguarde…' : 'Início do jogo';
+    if (perto) {
+      if (!guiaVisto) {
+        guiaVisto = true; alerta();
+        const g = $('guia'); g.style.display = 'block'; requestAnimationFrame(() => g.classList.add('on'));
+        $('rodape').style.display = 'none';
+        const v = $('guiaVideo'); v.currentTime = 0; v.muted = false; v.play().catch(() => { v.muted = true; v.play().catch(() => {}); });
+      }
+    } else if (!guiaVisto) {
+      $('rodape').innerHTML = '<b>INÍCIO</b>Vá até a frente da casa: o guia da Exit está esperando você.';
+    }
+  }
   function desenhar(){
     if (!eu || revelando) return;
+    if (fase === 'guia') return desenharGuia();
     if (!fixas && pistas.length === 0) { pistas = [destino(eu.lat, eu.lon, 0, distEscolhida)]; bolas(); }
     const s = estado(); if (!s) return;
     const marc = $('marcador');
@@ -368,6 +402,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
   async function comecar(){
     $('btn').disabled = true; $('btn').textContent = 'Abrindo…'; $('erro').style.display = 'none';
+    if (GUIA) { const v = $('guiaVideo'); v.muted = false; v.play().then(() => { v.pause(); v.currentTime = 0; }).catch(() => {}); }
     try { audio = new (window.AudioContext || window.webkitAudioContext)(); await audio.resume(); } catch(e) { audio = null; }
     try {
       const fluxo = await navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: 'environment'}}, audio: false});
@@ -386,6 +421,12 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
     bolas();
     carregarModelo().catch(() => {});
   }
+  $('guiaDeNovo').addEventListener('click', () => { const v = $('guiaVideo'); v.currentTime = 0; v.muted = false; v.play().catch(() => {}); });
+  $('guiaOk').addEventListener('click', () => {
+    const v = $('guiaVideo'); v.pause();
+    $('guia').classList.remove('on'); setTimeout(() => $('guia').style.display = 'none', 400);
+    fase = 'caca'; $('rodape').style.display = 'block'; desenhar();
+  });
   $('btn').addEventListener('click', comecar);
 }
 </script>
