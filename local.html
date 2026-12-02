@@ -47,6 +47,21 @@
   #cartao p{margin:0;font-size:15px;color:#3a2a55}
   #cartao button{margin-top:14px}
   #carregando{position:fixed;left:50%;top:50%;z-index:19;transform:translate(-50%,-50%);display:none;background:#fff;border:1.5px solid var(--ouro);border-radius:999px;padding:10px 18px;font-size:14px;font-weight:600}
+  #dicaArrasto{position:fixed;left:50%;bottom:max(30px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:19;display:none;background:#fff;border:1.5px solid var(--ouro);border-radius:999px;padding:12px 20px;font-size:15px;font-weight:600;white-space:nowrap;animation:sobe 1.4s ease-in-out infinite alternate}
+  @keyframes sobe{from{transform:translate(-50%,0)}to{transform:translate(-50%,-8px)}}
+  #palco{touch-action:none}
+  .digito{font-family:"Playfair Display",Georgia,serif;font-size:76px;line-height:1;color:var(--roxo);margin:8px 0 4px;text-shadow:0 2px 0 rgba(201,162,39,.35)}
+  #senha{position:fixed;inset:0;z-index:28;display:none;flex-direction:column;align-items:center;justify-content:center;background:rgba(255,255,255,.97);padding:24px;text-align:center}
+  #senha h2{font-family:"Playfair Display",Georgia,serif;font-size:30px;margin:0 0 6px}
+  #senha p{margin:0 0 16px;color:#3a2a55}
+  #casas{display:flex;gap:12px;margin-bottom:18px}
+  #casas span{width:58px;height:70px;border:2px solid var(--ouro);border-radius:10px;display:flex;align-items:center;justify-content:center;font:700 38px "Playfair Display",Georgia,serif;color:var(--roxo);background:#fff}
+  #casas.erro{animation:treme .4s}
+  @keyframes treme{0%,100%{transform:none}25%{transform:translateX(-10px)}75%{transform:translateX(10px)}}
+  #teclado{display:grid;grid-template-columns:repeat(3,72px);gap:10px}
+  #teclado button{margin:0;padding:0;height:60px;min-height:0;border-radius:14px;background:#fff;color:var(--roxo);border:1.5px solid #d8cde8;font-size:24px}
+  #teclado button.acao{font-size:15px}
+  #msgSenha{min-height:22px;margin-top:12px;font-weight:600;color:#8a1c1c}
   #erro{display:none;color:#8a1c1c;font-size:15px;max-width:340px;margin-top:14px}
 </style>
 <script type="importmap">{"imports":{"three":"./lib/three/build/three.module.min.js","three/addons/":"./lib/three/addons/"}}</script>
@@ -75,9 +90,18 @@
 <div id="aviso2"></div>
 <div id="palco"></div>
 <div id="carregando">Preparando a pista…</div>
+<div id="dicaArrasto">Arraste a lanterna para cima para retirá-la</div>
+<div id="senha" role="dialog">
+  <h2>Digite a senha</h2>
+  <p>Use os números escondidos sob as lanternas.</p>
+  <div id="casas"></div>
+  <div id="teclado"></div>
+  <div id="msgSenha"></div>
+</div>
 <div id="cartao" role="dialog" aria-live="polite">
   <div class="r" id="cartaoRotulo">PISTA ENCONTRADA</div>
   <h2 id="cartaoTitulo">A lanterna acendeu</h2>
+  <div class="digito" id="cartaoDigito"></div>
   <p id="cartaoTexto">Você chegou ao ponto marcado.</p>
   <button id="continuar" type="button">Continuar</button>
 </div>
@@ -98,6 +122,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
   if (q.get('p')) pistas = q.get('p').split('|').map(s => s.split(',').map(Number)).filter(a => a.length === 2 && a.every(isFinite)).map(a => ({lat: a[0], lon: a[1], ok: false}));
   else if (isFinite(parseFloat(q.get('lat'))) && isFinite(parseFloat(q.get('lon')))) pistas = [{lat: parseFloat(q.get('lat')), lon: parseFloat(q.get('lon')), ok: false}];
   const fixas = pistas.length > 0;
+  const SENHA = (q.get('s') || '739').replace(/\D/g, '');
+  const digitoDa = i => SENHA[i] || String((i * 3 + 7) % 10);
   if (fixas) {
     $('escolha').style.display = 'none';
     $('txtInicio').textContent = pistas.length > 1
@@ -212,21 +238,32 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
     raiz = new THREE.Group(); cena3d.add(raiz);
     raiz.add(modelo);
     const caixa = new THREE.Box3().setFromObject(modelo), tam = caixa.getSize(new THREE.Vector3()), centro = caixa.getCenter(new THREE.Vector3());
-    const k = 2.2 / tam.y; modelo.scale.setScalar(k);
-    modelo.position.set(-centro.x * k, -caixa.min.y * k - 1.15, -centro.z * k);
+    const k = 1.55 / tam.y; modelo.scale.setScalar(k);
+    modelo.position.set(-centro.x * k, -caixa.min.y * k - 0.95, -centro.z * k);
+    // sombra no chão, para a lanterna parecer em pé na rua
+    const cv = document.createElement('canvas'); cv.width = cv.height = 256;
+    const g = cv.getContext('2d'), gr = g.createRadialGradient(128,128,10,128,128,128);
+    gr.addColorStop(0,'rgba(0,0,0,.55)'); gr.addColorStop(1,'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0,0,256,256);
+    const sombra = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), new THREE.MeshBasicMaterial({map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false}));
+    sombra.rotation.x = -Math.PI / 2; sombra.position.y = -0.94; raiz.add(sombra);
     modelo.traverse(o => { if (o.isMesh && o.material) { o.material.emissiveIntensity = 0; mats.push(o.material); } });
     let cabeca = null; modelo.traverse(o => { if (/LanternPole_Lantern/i.test(o.name)) cabeca = o; });
     const pc = cabeca ? new THREE.Box3().setFromObject(cabeca).getCenter(new THREE.Vector3()) : new THREE.Vector3(0, 0.6, 0);
     luz.position.copy(pc);
-    cam3d.position.set(0, 0.25, 4.6); cam3d.lookAt(0, 0.05, 0);
+    cam3d.position.set(0, 0.55, 4.2); cam3d.lookAt(0, -0.15, 0);
     const ajustar = () => { renderer.setSize(innerWidth, innerHeight, false); cam3d.aspect = innerWidth / innerHeight; cam3d.updateProjectionMatrix(); };
     addEventListener('resize', ajustar); ajustar();
   }
+  let arrasto = 0, arrastando = false, inicioY = 0, removendo = 0, podeArrastar = false;
   function quadro(){
     const t = relogio.getElapsedTime() - t0;
     const entrada = Math.min(1, t / 0.9), ease = 1 - Math.pow(1 - entrada, 3);
-    raiz.scale.setScalar(0.4 + 0.6 * ease); raiz.position.y = -0.6 * (1 - ease);
+    raiz.scale.setScalar(0.4 + 0.6 * ease);
+    let subida = arrasto;
+    if (removendo) { const r = Math.min(1, (relogio.getElapsedTime() - removendo) / 0.6); subida = arrasto + r * r * 4; }
+    raiz.position.y = -0.6 * (1 - ease) + subida;
     raiz.rotation.y = -0.6 + t * 0.35;
+    raiz.rotation.z = arrastando ? Math.sin(t * 9) * 0.04 : 0;
     const acende = Math.max(0, Math.min(1, (t - 1.0) / 1.4));
     const tremor = acende >= 1 ? 0.9 + 0.1 * Math.sin(t * 13) * Math.sin(t * 7.3) : (acende > 0 && Math.random() < 0.25 ? 0.2 : 1);
     const brilho = acende * tremor;
@@ -234,6 +271,22 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
     luz.intensity = 9 * brilho;
     renderer.render(cena3d, cam3d);
     raf = requestAnimationFrame(quadro);
+  }
+  const palco = document.getElementById('palco');
+  palco.addEventListener('pointerdown', e => { if (!podeArrastar) return; arrastando = true; inicioY = e.clientY; palco.setPointerCapture(e.pointerId); });
+  palco.addEventListener('pointermove', e => {
+    if (!arrastando) return;
+    arrasto = Math.max(0, (inicioY - e.clientY) / innerHeight * 3.2);
+    if (arrasto > 0.75) retirar();
+  });
+  const soltar = () => { if (!arrastando) return; arrastando = false; if (!removendo) arrasto = 0; };
+  palco.addEventListener('pointerup', soltar); palco.addEventListener('pointercancel', soltar);
+  function retirar(){
+    if (removendo) return;
+    arrastando = false; podeArrastar = false; removendo = relogio.getElapsedTime();
+    $('dicaArrasto').style.display = 'none';
+    try { navigator.vibrate && navigator.vibrate(60); } catch(e) {}
+    setTimeout(mostrarCartao, 650);
   }
   async function revelar(){
     revelando = true;
@@ -243,22 +296,56 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
     } catch (e) { $('carregando').style.display = 'none'; mostrarCartao(); return; }
     $('carregando').style.display = 'none';
     prepararPalco(); $('palco').style.display = 'block';
+    arrasto = 0; removendo = 0; podeArrastar = false;
     t0 = relogio.getElapsedTime(); cancelAnimationFrame(raf); quadro();
     try { navigator.vibrate && navigator.vibrate([30,50,30,50,120]); } catch(e) {}
-    setTimeout(mostrarCartao, 2600);
+    setTimeout(() => { podeArrastar = true; $('dicaArrasto').style.display = 'block'; }, 2600);
   }
   function mostrarCartao(){
-    const p = atual(); if (p) p.ok = true; bolas();
+    const p = atual(); const idx = pistas.indexOf(p); if (p) p.ok = true; bolas();
     const feitas = pistas.filter(x => x.ok).length, total = pistas.length, fim = feitas === total;
+    $('palco').style.display = 'none'; cancelAnimationFrame(raf);
     $('cartaoRotulo').textContent = total > 1 ? `PISTA ${feitas} DE ${total}` : 'PISTA ENCONTRADA';
-    $('cartaoTitulo').textContent = fim && total > 1 ? 'Todas as lanternas acesas' : 'A lanterna acendeu';
-    $('cartaoTexto').textContent = fim ? (total > 1 ? 'Você encontrou todas as pistas da rua.' : 'Você chegou ao ponto marcado.') : 'Siga para a próxima pista.';
-    $('continuar').textContent = fim ? 'Recomeçar' : 'Próxima pista';
+    $('cartaoTitulo').textContent = 'Sob a lanterna havia um número';
+    $('cartaoDigito').textContent = digitoDa(idx < 0 ? 0 : idx);
+    $('cartaoTexto').textContent = fim ? 'Você tem todos os números. Agora use a senha.' : 'Guarde este número e siga para a próxima pista.';
+    $('continuar').textContent = fim ? 'Usar a senha' : 'Próxima pista';
     $('cartao').classList.add('on');
   }
+  let digitado = '';
+  function abrirSenha(){
+    digitado = ''; casas(); $('msgSenha').textContent = ''; $('senha').style.display = 'flex';
+  }
+  function casas(){ $('casas').innerHTML = [...Array(SENHA.length)].map((_, i) => `<span>${digitado[i] || ''}</span>`).join(''); }
+  $('teclado').innerHTML = ['1','2','3','4','5','6','7','8','9','apagar','0','ok'].map(k => `<button type="button" data-k="${k}" class="${k.length > 1 ? 'acao' : ''}">${k === 'ok' ? 'Abrir' : k === 'apagar' ? 'Apagar' : k}</button>`).join('');
+  $('teclado').addEventListener('click', e => {
+    const k = e.target.closest('button')?.dataset.k; if (!k) return;
+    $('msgSenha').textContent = '';
+    if (k === 'apagar') digitado = digitado.slice(0, -1);
+    else if (k === 'ok') {
+      if (digitado === SENHA) {
+        $('senha').style.display = 'none';
+        $('cartaoRotulo').textContent = 'SENHA CORRETA';
+        $('cartaoTitulo').textContent = 'O segredo foi revelado';
+        $('cartaoDigito').textContent = '';
+        $('cartaoTexto').textContent = 'Você retirou as lanternas, juntou os números e abriu o segredo.';
+        $('continuar').textContent = 'Recomeçar'; $('continuar').dataset.fim = '1';
+        $('cartao').classList.add('on');
+        try { navigator.vibrate && navigator.vibrate([60,80,60,80,200]); } catch(e) {}
+        return;
+      }
+      $('msgSenha').textContent = 'Senha incorreta. Tente de novo.';
+      $('casas').classList.remove('erro'); void $('casas').offsetWidth; $('casas').classList.add('erro');
+      digitado = '';
+    } else if (digitado.length < SENHA.length) digitado += k;
+    casas();
+  });
   $('continuar').addEventListener('click', () => {
     $('cartao').classList.remove('on'); $('palco').style.display = 'none'; cancelAnimationFrame(raf);
-    if (!atual()) { pistas.forEach(p => p.ok = false); if (!fixas) pistas = []; bolas(); }
+    if ($('continuar').dataset.fim === '1') {
+      delete $('continuar').dataset.fim;
+      pistas.forEach(p => p.ok = false); if (!fixas) pistas = []; bolas();
+    } else if (!atual()) { abrirSenha(); return; }
     revelando = false; chegou = false; ultimaDist = null; $('rodape').style.display = 'block'; desenhar();
   });
 
